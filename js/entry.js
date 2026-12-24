@@ -13,7 +13,9 @@ AppAuth.requireAuth(function (user) {
     AppUtils.showToast('Failed to load entry.');
   });
 
+  var currentEntry = null;
   function render(e) {
+    currentEntry = e;
     var isGame = e.type === 'game';
     var isMediaWishlist = !isGame && e.completionStatus === 'wishlist';
     var posterUrl = AppUtils.getPosterUrl(e.poster);
@@ -104,14 +106,16 @@ AppAuth.requireAuth(function (user) {
     // Set cinematic hero backdrop
     var backdropEl = document.getElementById('entry-backdrop');
     if (backdropEl) {
-      var bgImg = e.backdrop || posterUrl;
-      if (bgImg) backdropEl.style.backgroundImage = 'url("' + bgImg + '")';
+      var bgImg = (e.backdrop && typeof APP_CONFIG !== 'undefined' && e.backdrop.charAt(0) === '/')
+        ? 'https://image.tmdb.org/t/p/w780' + e.backdrop
+        : (e.backdrop || posterUrl);
+      if (bgImg) backdropEl.style.backgroundImage = 'url("' + bgImg.replace(/"/g, '%22') + '")';
     }
 
     document.getElementById('entry-content').innerHTML = (
       '<div class="entry-detail-layout">' +
         '<div class="detail-hero">' +
-          (posterUrl ? '<img class="detail-poster" src="' + posterUrl + '" alt="' + AppUtils.esc(e.title) + '" title="Tap to zoom">' : '<div class="entry-poster-placeholder">' + (isGame ? '' : '🎬') + '</div>') +
+          (posterUrl ? '<img class="detail-poster" src="' + posterUrl + '" alt="' + AppUtils.esc(e.title) + '" title="Tap to zoom">' : '<div class="entry-poster-placeholder">' + (isGame ? '🎮' : '🎬') + '</div>') +
         '</div>' +
         '<div class="entry-detail-info">' +
           '<div class="entry-heading">' +
@@ -179,6 +183,44 @@ AppAuth.requireAuth(function (user) {
       if (rwModal) rwModal.classList.add('open');
     }
 
+    function confirmSheet(title, msg, okLabel, isDanger, onYes) {
+      var ov = document.createElement('div');
+      ov.className = 'modal-overlay open';
+      ov.setAttribute('role', 'dialog');
+      ov.setAttribute('aria-modal', 'true');
+      ov.innerHTML = '<div class="modal-box"><p class="modal-title">' + AppUtils.esc(title) + '</p>' +
+        '<p class="text-sm text-muted" style="margin-bottom:20px">' + AppUtils.esc(msg) + '</p>' +
+        '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-no>Cancel</button>' +
+        '<button type="button" class="btn ' + (isDanger ? 'btn-danger' : 'btn-primary') + '" data-yes>' + AppUtils.esc(okLabel) + '</button></div></div>';
+      document.body.appendChild(ov);
+      ov.querySelector('[data-no]').onclick = function () { ov.remove(); };
+      ov.onclick = function (ev) { if (ev.target === ov) ov.remove(); };
+      ov.querySelector('[data-yes]').onclick = function () { ov.remove(); onYes(); };
+    }
+
+    function openRewatchDialog() {
+      var rwModal = document.getElementById('rewatch-modal');
+      var rwTitle = document.getElementById('rewatch-modal-title');
+      var rwRatingLabel = document.getElementById('rewatch-rating-label');
+      var rwDate = document.getElementById('rewatch-date');
+      var rwRating = document.getElementById('rewatch-rating');
+      var rwNotes = document.getElementById('rewatch-notes');
+
+      if (rwTitle) rwTitle.textContent = isGame ? 'Log Re-play' : 'Log Re-watch';
+      if (rwRatingLabel) rwRatingLabel.textContent = isGame ? 'Rating (1–10, Optional)' : 'Rating (1–5, Optional)';
+      if (rwDate) rwDate.value = new Date().toISOString().split('T')[0];
+      if (rwRating) {
+        rwRating.value = '';
+        rwRating.min = '1';
+        rwRating.max = isGame ? '10' : '5';
+        rwRating.step = isGame ? '1' : '1';
+        rwRating.placeholder = isGame ? 'e.g. 9' : '1–5';
+      }
+      if (rwNotes) rwNotes.value = '';
+
+      if (rwModal) rwModal.classList.add('open');
+    }
+
     var btnOpenRw = document.getElementById('btn-open-rewatch');
     if (btnOpenRw) btnOpenRw.addEventListener('click', openRewatchDialog);
     var btnAddRwCard = document.getElementById('btn-add-rewatch-card');
@@ -195,30 +237,41 @@ AppAuth.requireAuth(function (user) {
     if (btnSaveRw) {
       btnSaveRw.onclick = function () {
         var rwDateVal = document.getElementById('rewatch-date').value;
-        var rwRatingVal = document.getElementById('rewatch-rating').value;
+        var rwRatingRaw = document.getElementById('rewatch-rating').value;
         var rwNotesVal = document.getElementById('rewatch-notes').value.trim();
+        var rwRatingVal = null;
+        if (rwRatingRaw !== '') {
+          rwRatingVal = Number(rwRatingRaw);
+          var maxR = isGame ? 10 : 5;
+          if (!isFinite(rwRatingVal) || rwRatingVal < 1 || rwRatingVal > maxR) {
+            return AppUtils.showToast('Enter a rating between 1 and ' + maxR + '.');
+          }
+        }
 
         var newRwItem = {
           id: 'rw_' + Date.now(),
           date: rwDateVal || new Date().toISOString().split('T')[0],
-          rating: rwRatingVal ? Number(rwRatingVal) : null,
+          rating: rwRatingVal,
           notes: rwNotesVal
         };
 
         var currentRewatches = Array.isArray(e.rewatches) ? e.rewatches.slice() : [];
         currentRewatches.push(newRwItem);
+        btnSaveRw.disabled = true;
 
-        docRef.update({
+        AppDB.updateEntry(uid, entryId, {
           rewatches: currentRewatches,
           rewatchCount: currentRewatches.length,
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }).then(function () {
+          btnSaveRw.disabled = false;
           e.rewatches = currentRewatches;
           e.rewatchCount = currentRewatches.length;
           document.getElementById('rewatch-modal').classList.remove('open');
           render(e);
           AppUtils.showToast((isGame ? 'Re-play' : 'Re-watch') + ' logged ✓');
         }).catch(function (err) {
+          btnSaveRw.disabled = false;
           console.error(err);
           AppUtils.showToast('Failed to save log.');
         });
@@ -231,37 +284,40 @@ AppAuth.requireAuth(function (user) {
         ev.stopPropagation();
         var rwId = btn.dataset.rwId;
         if (!rwId) return;
-        if (!window.confirm('Delete this diary log?')) return;
-
-        var updatedRewatches = (e.rewatches || []).filter(function (rw) { return rw.id !== rwId; });
-        docRef.update({
-          rewatches: updatedRewatches,
-          rewatchCount: updatedRewatches.length,
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        }).then(function () {
-          e.rewatches = updatedRewatches;
-          e.rewatchCount = updatedRewatches.length;
-          render(e);
-          AppUtils.showToast('Log removed');
+        confirmSheet('Delete log?', 'Remove this diary entry?', 'Delete', true, function () {
+          var updatedRewatches = (e.rewatches || []).filter(function (rw) { return rw.id !== rwId; });
+          AppDB.updateEntry(uid, entryId, {
+            rewatches: updatedRewatches,
+            rewatchCount: updatedRewatches.length,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          }).then(function () {
+            e.rewatches = updatedRewatches;
+            e.rewatchCount = updatedRewatches.length;
+            render(e);
+            AppUtils.showToast('Log removed');
+          }).catch(function () {
+            AppUtils.showToast('Failed to remove log.');
+          });
         });
       });
     });
     var trackingButton = document.getElementById('btn-start-tracking');
     if (trackingButton) trackingButton.addEventListener('click', function () {
-      if (!window.confirm('Move to Currently Playing and start timer?')) return;
-      var now = new Date();
-      AppDB.getOrCreatePlaylist(uid, 'Currently Playing', 'game').then(function (playlistId) {
-        return AppDB.updateEntry(uid, entryId, {
-          playlistId: playlistId,
-          completionStatus: 'playing',
-          monthWatched: now.getMonth() + 1,
-          yearWatched: now.getFullYear()
+      confirmSheet('Start tracking?', 'Move to Currently Playing and open its timer?', 'Move & start', false, function () {
+        var now = new Date();
+        AppDB.getOrCreatePlaylist(uid, 'Currently Playing', 'game').then(function (playlistId) {
+          return AppDB.updateEntry(uid, entryId, {
+            playlistId: playlistId,
+            completionStatus: 'playing',
+            monthWatched: now.getMonth() + 1,
+            yearWatched: now.getFullYear()
+          });
+        }).then(function () {
+          window.location.href = '/timer.html?game=' + encodeURIComponent(entryId) + '&start=1';
+        }).catch(function (err) {
+          console.error('Could not move game to Currently Playing.', err);
+          AppUtils.showToast('Could not start tracking. Try again.');
         });
-      }).then(function () {
-        window.location.href = '/timer.html?game=' + encodeURIComponent(entryId) + '&start=1';
-      }).catch(function (err) {
-        console.error('Could not move game to Currently Playing.', err);
-        AppUtils.showToast('Could not start tracking. Try again.');
       });
     });
 
@@ -269,11 +325,14 @@ AppAuth.requireAuth(function (user) {
       document.getElementById('delete-modal').classList.add('open');
     });
     document.getElementById('btn-confirm-delete').addEventListener('click', function () {
+      var btn = this;
+      btn.disabled = true;
       var snap = Object.assign({}, e); delete snap.id;
       AppDB.deleteEntry(uid, entryId).then(function () {
         AppFlow.undo(uid, entryId, snap);
-        window.location.href = '/playlist.html?id=' + e.playlistId;
+        window.location.href = '/playlist.html?id=' + encodeURIComponent(e.playlistId);
       }).catch(function () {
+        btn.disabled = false;
         AppUtils.showToast('Failed to delete.');
       });
     });
@@ -316,7 +375,7 @@ AppAuth.requireAuth(function (user) {
     var M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     var mo = M.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (en.monthWatched === i + 1 ? ' selected' : '') + '>' + m + '</option>'; }).join('');
     var yr = '';
-    for (var y = now.getFullYear(); y >= Math.min(2015, en.yearWatched || 2015); y--) yr += '<option' + (en.yearWatched === y ? ' selected' : '') + '>' + y + '</option>';
+    for (var y = now.getFullYear(); y >= Math.min(1950, en.yearWatched || 1950); y--) yr += '<option' + (en.yearWatched === y ? ' selected' : '') + '>' + y + '</option>';
     var ov = document.createElement('div');
     ov.className = 'modal-overlay open';
     ov.innerHTML = '<div class="modal-box" style="max-height:90vh;overflow-y:auto"><p class="modal-title">Edit Details</p><p class="modal-entry-title">' + esc(en.title) + '</p>' +
@@ -353,25 +412,39 @@ AppAuth.requireAuth(function (user) {
         if (!G && !rating) return AppUtils.showToast('Pick a rating.');
         if (rating) d[G ? 'gameRating' : 'rating'] = rating;
       }
-      if (q('#ed-h')) d.playtime = parseInt(q('#ed-h').value) || null;
+      if (q('#ed-h')) {
+        var pt = parseFloat(q('#ed-h').value);
+        d.playtime = isNaN(pt) || pt <= 0 ? null : Math.round(pt * 10) / 10;
+      }
       if (q('#ed-t')) d.theatre = q('#ed-t').checked;
       if (q('#ed-d')) d.dropReason = q('#ed-d').value.trim() || null;
       this.disabled = true;
-      AppDB.updateEntry(uid, entryId, d).then(function () { location.reload(); })
-        .catch(function () { AppUtils.showToast('Failed to save.'); });
+      var saveBtn = this;
+      AppDB.updateEntry(uid, entryId, d).then(function () {
+        Object.assign(en, d);
+        ov.remove();
+        render(en);
+        AppUtils.showToast('Updated ✓');
+      }).catch(function () {
+        saveBtn.disabled = false;
+        AppUtils.showToast('Failed to save.');
+      });
     };
     document.body.appendChild(ov);
   }
 
   function openMoveModal(entry) {
+    var list = document.getElementById('move-playlist-list');
+    list.innerHTML = '<p class="text-sm text-muted">Loading playlists…</p>';
+    document.getElementById('move-modal').classList.add('open');
     AppDB.getPlaylists(uid).then(function (playlists) {
       var relevant = playlists.filter(function (p) {
+        if (p.id === entry.playlistId) return false;
         var t = p.type || 'media';
         return entry.type === 'game' ? t === 'game' : t !== 'game';
       });
-      var list = document.getElementById('move-playlist-list');
       list.innerHTML = relevant.map(function (p) {
-        return '<button class="btn btn-ghost" data-pid="' + p.id + '" style="width:100%;margin-bottom:8px;text-align:left">' + AppUtils.esc(p.name) + '</button>';
+        return '<button class="btn btn-ghost" data-pid="' + AppUtils.esc(p.id) + '" style="width:100%;margin-bottom:8px;text-align:left">' + AppUtils.esc(p.name) + '</button>';
       }).join('') || '<p class="text-sm text-muted">No other playlists yet.</p>';
 
       list.querySelectorAll('button[data-pid]').forEach(function (btn) {
@@ -381,14 +454,14 @@ AppAuth.requireAuth(function (user) {
             if (!ok) return;
             document.getElementById('move-modal').classList.remove('open');
             AppUtils.showToast('Moved ✓');
-            window.location.href = '/playlist.html?id=' + pid;
+            window.location.href = '/playlist.html?id=' + encodeURIComponent(pid);
           }).catch(function () {
             AppUtils.showToast('Failed to move.');
           });
         });
       });
-
-      document.getElementById('move-modal').classList.add('open');
+    }).catch(function () {
+      list.innerHTML = '<p class="text-sm text-muted">Failed to load playlists.</p>';
     });
   }
 
@@ -404,6 +477,12 @@ AppAuth.requireAuth(function (user) {
   }
 
   document.getElementById('btn-back').addEventListener('click', function () {
-    window.history.back();
+    if (document.referrer && document.referrer.indexOf(window.location.origin) === 0 && window.history.length > 1) {
+      window.history.back();
+    } else if (currentEntry && currentEntry.playlistId) {
+      window.location.href = '/playlist.html?id=' + encodeURIComponent(currentEntry.playlistId);
+    } else {
+      window.location.href = '/home.html';
+    }
   });
 });

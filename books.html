@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0d0d0d">
   <title>Books — Playlog</title>
   <link rel="manifest" href="/manifest.json">
@@ -14,8 +14,9 @@
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/css/themes.css">
   <link rel="stylesheet" href="/css/animations.css">
+  <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/books.css">
-  <script>(function(){var t=localStorage.getItem('pl-visual-theme')||'library';document.documentElement.setAttribute('data-visual-theme',t);})()</script>
+  <script>(function(){var t=localStorage.getItem('pl-visual-theme')||'library';if(t==='classic')t='glass';document.documentElement.setAttribute('data-visual-theme',t);var m=localStorage.getItem('pl-theme')||'dark';if(m==='system')m=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=m;})()</script>
 </head>
 <body class="home-page books-page">
   <div class="app-container">
@@ -42,7 +43,6 @@
       <div class="bk-head bk-library-head">
         <p class="section-title" id="bk-shelf-heading" style="margin:0 !important">Library</p>
         <div class="bk-head-actions">
-          <button class="btn btn-ghost bk-sm bk-random-btn" id="bk-random" type="button" style="display:none" title="Pick a random unread book">🎲 Pick one</button>
           <div class="toggle-pair bk-view" id="bk-view" aria-label="Library view">
             <button class="toggle-btn" type="button" data-view="grid" aria-label="Grid view" title="Grid view">▦</button>
             <button class="toggle-btn" type="button" data-view="list" aria-label="List view" title="List view">☰</button>

@@ -13,6 +13,13 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  function isWatchedMedia(e) {
+    return (e.type === 'movie' || e.type === 'series') && e.completionStatus !== 'wishlist';
+  }
+  function isActiveGame(e) {
+    return e.type === 'game' && e.completionStatus !== 'wishlist' && e.completionStatus !== 'dropped';
+  }
+
   var BADGES = [
     // -------------------------------------------------------------
     // MOVIES & SERIES MILESTONES (16 Milestones)
@@ -25,7 +32,7 @@
       icon: '🎬',
       target: 1,
       check: function (entries) {
-        var count = (entries || []).filter(function (e) { return e.type === 'movie' || e.type === 'series'; }).length;
+        var count = (entries || []).filter(isWatchedMedia).length;
         return { unlocked: count >= 1, current: Math.min(count, 1), target: 1 };
       }
     },
@@ -37,7 +44,7 @@
       icon: '🍿',
       target: 10,
       check: function (entries) {
-        var count = (entries || []).filter(function (e) { return e.type === 'movie' || e.type === 'series'; }).length;
+        var count = (entries || []).filter(isWatchedMedia).length;
         return { unlocked: count >= 10, current: Math.min(count, 10), target: 10 };
       }
     },
@@ -49,7 +56,7 @@
       icon: '📽️',
       target: 25,
       check: function (entries) {
-        var count = (entries || []).filter(function (e) { return e.type === 'movie' || e.type === 'series'; }).length;
+        var count = (entries || []).filter(isWatchedMedia).length;
         return { unlocked: count >= 25, current: Math.min(count, 25), target: 25 };
       }
     },
@@ -61,7 +68,7 @@
       icon: '🎞️',
       target: 50,
       check: function (entries) {
-        var count = (entries || []).filter(function (e) { return e.type === 'movie' || e.type === 'series'; }).length;
+        var count = (entries || []).filter(isWatchedMedia).length;
         return { unlocked: count >= 50, current: Math.min(count, 50), target: 50 };
       }
     },
@@ -73,7 +80,7 @@
       icon: '🏛️',
       target: 100,
       check: function (entries) {
-        var count = (entries || []).filter(function (e) { return e.type === 'movie' || e.type === 'series'; }).length;
+        var count = (entries || []).filter(isWatchedMedia).length;
         return { unlocked: count >= 100, current: Math.min(count, 100), target: 100 };
       }
     },
@@ -85,7 +92,7 @@
       icon: '👑',
       target: 250,
       check: function (entries) {
-        var count = (entries || []).filter(function (e) { return e.type === 'movie' || e.type === 'series'; }).length;
+        var count = (entries || []).filter(isWatchedMedia).length;
         return { unlocked: count >= 250, current: Math.min(count, 250), target: 250 };
       }
     },
@@ -93,14 +100,13 @@
       id: 'movie_masterpiece',
       category: 'movie',
       name: 'Five-Star Taste',
-      desc: 'Award 5 or more titles top ratings (5/5 or 9–10/10).',
+      desc: 'Award 5 or more titles a top 5/5 rating.',
       icon: '⭐',
       target: 5,
       check: function (entries) {
         var count = (entries || []).filter(function (e) {
-          if (e.type !== 'movie' && e.type !== 'series') return false;
-          var r = Number(e.rating) || 0;
-          return r >= 4.5;
+          if (!isWatchedMedia(e)) return false;
+          return (Number(e.rating) || 0) >= 5;
         }).length;
         return { unlocked: count >= 5, current: Math.min(count, 5), target: 5 };
       }
@@ -109,14 +115,13 @@
       id: 'movie_flawless_10',
       category: 'movie',
       name: 'Flawless Score',
-      desc: 'Award 10 titles a perfect 5/5 or 10/10 rating.',
+      desc: 'Award 10 titles a perfect 5/5 rating.',
       icon: '💎',
       target: 10,
       check: function (entries) {
         var count = (entries || []).filter(function (e) {
-          if (e.type !== 'movie' && e.type !== 'series') return false;
-          var r = Number(e.rating) || 0;
-          return r >= 5;
+          if (!isWatchedMedia(e)) return false;
+          return (Number(e.rating) || 0) >= 5;
         }).length;
         return { unlocked: count >= 10, current: Math.min(count, 10), target: 10 };
       }
@@ -148,39 +153,37 @@
     {
       id: 'movie_director',
       category: 'movie',
-      name: 'Auteur Devotee',
-      desc: 'Watch 3 or more works by the same director.',
-      icon: '🎥',
+      name: 'Time Traveler',
+      desc: 'Watch films or series across 3 distinct release decades.',
+      icon: '🕰️',
       target: 3,
       check: function (entries) {
-        var dirs = {};
+        var decades = {};
         (entries || []).forEach(function (e) {
-          if ((e.type === 'movie' || e.type === 'series') && e.director) {
-            dirs[e.director] = (dirs[e.director] || 0) + 1;
-          }
+          var y = Number(e.releaseYear);
+          if (isWatchedMedia(e) && y >= 1900) decades[Math.floor(y / 10) * 10] = true;
         });
-        var max = 0;
-        Object.keys(dirs).forEach(function (d) { if (dirs[d] > max) max = dirs[d]; });
-        return { unlocked: max >= 3, current: Math.min(max, 3), target: 3 };
+        var count = Object.keys(decades).length;
+        return { unlocked: count >= 3, current: Math.min(count, 3), target: 3 };
       }
     },
     {
       id: 'movie_director_master',
       category: 'movie',
-      name: 'Filmography Complete',
-      desc: 'Watch 5 or more works by a single director.',
+      name: 'Genre Devotee',
+      desc: 'Watch 10 or more films or series in a single genre.',
       icon: '🎩',
-      target: 5,
+      target: 10,
       check: function (entries) {
-        var dirs = {};
+        var genres = {};
         (entries || []).forEach(function (e) {
-          if ((e.type === 'movie' || e.type === 'series') && e.director) {
-            dirs[e.director] = (dirs[e.director] || 0) + 1;
+          if (isWatchedMedia(e) && Array.isArray(e.genres)) {
+            e.genres.forEach(function (g) { if (g) genres[g] = (genres[g] || 0) + 1; });
           }
         });
         var max = 0;
-        Object.keys(dirs).forEach(function (d) { if (dirs[d] > max) max = dirs[d]; });
-        return { unlocked: max >= 5, current: Math.min(max, 5), target: 5 };
+        Object.keys(genres).forEach(function (g) { if (genres[g] > max) max = genres[g]; });
+        return { unlocked: max >= 10, current: Math.min(max, 10), target: 10 };
       }
     },
     {
@@ -239,7 +242,7 @@
       target: 5,
       check: function (entries) {
         var count = (entries || []).filter(function (e) {
-          return e.type === 'series';
+          return e.type === 'series' && e.completionStatus !== 'wishlist';
         }).length;
         return { unlocked: count >= 5, current: Math.min(count, 5), target: 5 };
       }
@@ -252,11 +255,11 @@
       id: 'game_first',
       category: 'game',
       name: 'Press Start',
-      desc: 'Complete or log your first video game.',
+      desc: 'Start or complete your first video game.',
       icon: '🎮',
       target: 1,
       check: function (entries) {
-        var count = (entries || []).filter(function (e) { return e.type === 'game'; }).length;
+        var count = (entries || []).filter(isActiveGame).length;
         return { unlocked: count >= 1, current: Math.min(count, 1), target: 1 };
       }
     },
@@ -427,14 +430,16 @@
     {
       id: 'game_completionist',
       category: 'game',
-      name: '100% Club',
-      desc: 'Achieve 100% completion or record a second playthrough.',
+      name: 'Masterpiece Run',
+      desc: 'Complete a game rated 10/10 or record a second playthrough.',
       icon: '🎖️',
       target: 1,
       check: function (entries) {
         var count = (entries || []).filter(function (e) {
           if (e.type !== 'game') return false;
-          return e.is100Percent || (Array.isArray(e.rewatches) && e.rewatches.length > 0) || (e.rewatchCount && e.rewatchCount > 0);
+          return (e.completionStatus === 'completed' && Number(e.gameRating) >= 10) ||
+            (Array.isArray(e.rewatches) && e.rewatches.length > 0) ||
+            (e.rewatchCount && e.rewatchCount > 0);
         }).length;
         return { unlocked: count >= 1, current: Math.min(count, 1), target: 1 };
       }
@@ -442,13 +447,13 @@
     {
       id: 'game_platinum_trio',
       category: 'game',
-      name: 'Platinum Hunter',
-      desc: 'Mark 3 or more games 100% completed.',
+      name: 'Deep Diver Trio',
+      desc: 'Complete 3 games with 40+ hours logged each.',
       icon: '💠',
       target: 3,
       check: function (entries) {
         var count = (entries || []).filter(function (e) {
-          return e.type === 'game' && e.is100Percent;
+          return e.type === 'game' && e.completionStatus === 'completed' && (Number(e.playtime) || 0) >= 40;
         }).length;
         return { unlocked: count >= 3, current: Math.min(count, 3), target: 3 };
       }
@@ -463,7 +468,12 @@
       check: function (entries) {
         var genres = {};
         (entries || []).forEach(function (e) {
-          if (e.type === 'game' && e.category) genres[e.category] = true;
+          if (e.type !== 'game' || e.completionStatus !== 'completed') return;
+          if (Array.isArray(e.genres) && e.genres.length) {
+            e.genres.forEach(function (g) { if (g) genres[g] = true; });
+          } else if (e.category) {
+            genres[e.category] = true;
+          }
         });
         var count = Object.keys(genres).length;
         return { unlocked: count >= 4, current: Math.min(count, 4), target: 4 };
@@ -738,9 +748,16 @@
 
   var STORAGE_KEY = 'pl_acknowledged_trophies';
 
+  function storageKey() {
+    var uid = (typeof auth !== 'undefined' && auth && auth.currentUser && auth.currentUser.uid) || '';
+    return uid ? STORAGE_KEY + '_' + uid : STORAGE_KEY;
+  }
+
   function getAcknowledged() {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
+      var k = storageKey();
+      var raw = localStorage.getItem(k);
+      if (!raw && k !== STORAGE_KEY) raw = localStorage.getItem(STORAGE_KEY);
       return raw ? JSON.parse(raw) : [];
     } catch (e) {
       return [];
@@ -749,7 +766,7 @@
 
   function setAcknowledged(ids) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+      localStorage.setItem(storageKey(), JSON.stringify(ids));
     } catch (e) {}
   }
 
@@ -759,7 +776,7 @@
   function getActiveCategories(entries, books) {
     var movieCount = (entries || []).filter(function (e) { return e.type === 'movie' || e.type === 'series'; }).length;
     var gameCount = (entries || []).filter(function (e) { return e.type === 'game'; }).length;
-    var booksEnabled = localStorage.getItem('pl-books') === '1' || localStorage.getItem('pl-books-enabled') === 'true';
+    var booksEnabled = localStorage.getItem('pl-books') === '1';
     var bookCount = booksEnabled ? (books || []).length : 0;
 
     var cats = [];
@@ -768,7 +785,7 @@
     if (booksEnabled && bookCount > 0) cats.push('book');
 
     if (cats.length === 0) {
-      var defTab = localStorage.getItem('pl-pref-tab') || localStorage.getItem('pl-tab-pref') || 'media';
+      var defTab = localStorage.getItem('pl-tab-pref') || 'media';
       cats.push(defTab === 'games' ? 'game' : 'movie');
       if (booksEnabled && bookCount > 0) cats.push('book');
     }

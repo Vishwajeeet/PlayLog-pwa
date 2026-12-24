@@ -412,21 +412,8 @@
     else if (s === 'pages') l.sort(function (a, b) { return (b.pages || 0) - (a.pages || 0); });
     else if (s === 'finished') l.sort(function (a, b) { return (b.finishDate || '').localeCompare(a.finishDate || ''); });
     var shelfHeading = $('bk-shelf-heading');
-    var shelfTitle = shelf === 'series' ? 'Series' : shelf === 'read' ? 'Read' : shelf === 'reading' ? 'Reading' : 'To Read';
-    if (shelfHeading) shelfHeading.textContent = shelfTitle + ' (' + l.length + ')';
-    var randBtn = $('bk-random');
-    if (randBtn) {
-      randBtn.style.display = (!seriesShelf && shelf === 'want' && l.length >= 2) ? '' : 'none';
-      randBtn._pool = l;
-    }
-    var shelfHeading = $('bk-shelf-heading');
     var shelfTitle = seriesShelf ? 'Series' : shelf === 'read' ? 'Read' : shelf === 'reading' ? 'Reading' : 'To Read';
     if (shelfHeading) shelfHeading.textContent = shelfTitle + ' (' + l.length + ')';
-    var randBtn = $('bk-random');
-    if (randBtn) {
-      randBtn.style.display = (!seriesShelf && shelf === 'want' && l.length >= 2) ? '' : 'none';
-      randBtn._pool = l;
-    }
     var grid = $('bk-grid');
     grid.classList.toggle('is-list', viewMode === 'list');
     var groups = Object.create(null), items = [];
@@ -949,61 +936,6 @@
     ov.querySelector('#bqs-close').onclick = function () { ov.remove(); };
   }
 
-  function openRandomBookModal(pool) {
-    var list = (Array.isArray(pool) && pool.length) ? pool : BOOKS.filter(function (b) { return b.bookStatus === 'want'; });
-    if (!list.length) return AppUtils.showToast('Add at least one book to To Read first.');
-    var lastId = null;
-    function pickNext() {
-      if (list.length === 1) return list[0];
-      var candidates = list.filter(function (b) { return b.id !== lastId; });
-      if (!candidates.length) candidates = list;
-      return candidates[Math.floor(Math.random() * candidates.length)];
-    }
-    var chosen = pickNext();
-    lastId = chosen.id;
-    var ov = modal('<div class="modal-box bk-sheet" id="bk-rand-box"></div>');
-    function paint(b) {
-      var meta = [b.author || 'Unknown author'];
-      if (b.pages) meta.push(Number(b.pages).toLocaleString() + ' pages');
-      if (b.openLibraryRatingFetched && b.openLibraryRating && Number(b.openLibraryRating.average)) {
-        meta.push('★ ' + Number(b.openLibraryRating.average).toFixed(1) + ' OL');
-      }
-      var box = ov.querySelector('#bk-rand-box');
-      box.innerHTML =
-        '<p class="modal-title">🎲 Pick for me</p>' +
-        '<div class="bk-det" style="margin-bottom:14px"><div class="bk-det-c">' + cov(b) + '</div>' +
-        '<div class="bk-det-i"><h2 class="bk-serif">' + esc(b.title) + '</h2>' +
-        '<p class="text-sm text-muted" style="margin-top:4px">' + esc(meta.join(' · ')) + '</p></div></div>' +
-        '<div class="modal-actions" style="flex-wrap:wrap;gap:8px">' +
-        '<button type="button" class="btn btn-primary" id="bkr-open">Open Details</button>' +
-        '<button type="button" class="btn btn-ghost" id="bkr-start">Start Reading</button>' +
-        (list.length > 1 ? '<button type="button" class="btn btn-ghost" id="bkr-spin">🎲 Spin Again</button>' : '') +
-        '<button type="button" class="btn btn-ghost" id="bkr-close">Close</button></div>';
-      box.querySelector('#bkr-open').onclick = function () { ov.remove(); detail(b); };
-      box.querySelector('#bkr-start').onclick = function () {
-        this.disabled = true;
-        var patch = { bookStatus: 'reading' };
-        if (!b.startDate) patch.startDate = ymd();
-        AppDB.updateEntry(uid, b.id, patch).then(function () {
-          ov.remove();
-          shelf = 'reading';
-          AppUtils.showToast('Started reading ✓');
-          load();
-        }).catch(function () {
-          AppUtils.showToast('Failed to update status.');
-        });
-      };
-      var spin = box.querySelector('#bkr-spin');
-      if (spin) spin.onclick = function () {
-        chosen = pickNext();
-        lastId = chosen.id;
-        paint(chosen);
-      };
-      box.querySelector('#bkr-close').onclick = function () { ov.remove(); };
-    }
-    paint(chosen);
-  }
-
   /* ---------- add / edit ---------- */
   function editor(b) {
     var originalStatus = b.bookStatus, s = Object.assign({ bookStatus: shelf || 'want', fiction: true, genres: [] }, b), rating = s.bookRating || null;
@@ -1303,11 +1235,6 @@
     localStorage.setItem('pl-books-view', viewMode);
     lib();
   });
-  if ($('bk-random')) {
-    $('bk-random').addEventListener('click', function () {
-      openRandomBookModal(this._pool);
-    });
-  }
   if ($('books-brand')) {
     $('books-brand').addEventListener('click', function () {
       window.location.href = '/home.html';

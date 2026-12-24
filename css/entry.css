@@ -431,7 +431,7 @@ html[data-theme="light"] .detail-row {
 .entry-backdrop-gradient {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, transparent 0%, rgba(13, 13, 13, 0.6) 60%, var(--bg-primary, #0d0d0d) 100%);
+  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--bg-primary, #0d0d0d) 62%, transparent) 60%, var(--bg-primary, #0d0d0d) 100%);
 }
 
 .detail-poster {

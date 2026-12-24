@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0d0d0d">
   <title>Settings — Playlog</title>
   <link rel="manifest" href="/manifest.json">
@@ -15,7 +15,8 @@
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/css/themes.css">
   <link rel="stylesheet" href="/css/animations.css">
-  <script>(function () { var t = localStorage.getItem('pl-visual-theme') || 'library'; document.documentElement.setAttribute('data-visual-theme', t); })()</script>
+  <link rel="stylesheet" href="/css/theme.css">
+  <script>(function(){var t=localStorage.getItem('pl-visual-theme')||'library';if(t==='classic')t='glass';document.documentElement.setAttribute('data-visual-theme',t);var m=localStorage.getItem('pl-theme')||'dark';if(m==='system')m=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=m;})()</script>
 </head>
 
 <body>

@@ -1,8 +1,18 @@
 // Utility functions for DOM manipulation, formatting, and helpers
 if ('serviceWorker' in navigator) {
-  var _hadCtl = !!navigator.serviceWorker.controller, _rl = false;
+  var _hadCtl = !!navigator.serviceWorker.controller, _swPrompted = false;
   navigator.serviceWorker.addEventListener('controllerchange', function () {
-    if (_hadCtl && !_rl) { _rl = true; location.reload(); }
+    if (!_hadCtl || _swPrompted) return;
+    _swPrompted = true;
+    var bar = document.createElement('div');
+    bar.className = 'undo-bar';
+    bar.innerHTML = '<span>Update ready</span><button type="button" id="sw-reload-btn">Refresh</button><button type="button" id="sw-dismiss-btn" aria-label="Dismiss" style="background:none;color:inherit;padding:7px 8px">✕</button>';
+    var mount = function () {
+      document.body.appendChild(bar);
+      bar.querySelector('#sw-reload-btn').onclick = function () { location.reload(); };
+      bar.querySelector('#sw-dismiss-btn').onclick = function () { bar.remove(); };
+    };
+    if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount, { once: true });
   });
 }
 
@@ -20,7 +30,6 @@ window.AppTheme = {
   }
 };
 AppTheme.apply();
-(function () { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/css/theme.css'; document.head.appendChild(l); })();
 
 window.AppUtils = {
 
@@ -212,7 +221,7 @@ window.AppUtils = {
     }
     var isGameSet = entries.length > 0 && entries.every(function(e) { return e.type === 'game'; });
     var totalMinutes = entries.reduce(function(sum, e) {
-      return sum + (isGameSet ? (e.playtime || 0) * 60 : (e.runtime || 0));
+      return sum + (isGameSet ? (e.playtime || 0) * 60 : (e.totalRuntime || e.runtime || 0));
     }, 0);
     var totalHours = Math.round(totalMinutes / 60);
     var currentMonth = new Date().getMonth() + 1;
@@ -243,8 +252,12 @@ window.AppUtils = {
     return facts[Math.floor(Math.random() * facts.length)];
   },
 
+  _lastHaptic: 0,
   haptic: function (duration) {
     try {
+      var now = Date.now();
+      if (now - this._lastHaptic < 120) return;
+      this._lastHaptic = now;
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(duration || 18);
       }
@@ -260,7 +273,7 @@ window.AppUtils = {
 // Mobile tactile haptic feedback strictly restricted to:
 // 1. Back button (.back-btn, #btn-back, [data-action="back"])
 // 2. Ratings (.num-rating-btn, .emoji-btn, [data-rating], etc.)
-// 3. Top logo (.brand-bar, #brand-bar, .page-header .page-title, h1.page-title)
+// 3. Top logo (.brand-bar, #brand-bar, #home-brand, #books-brand)
 // 4. Share button (#btn-share, .btn-share, #btn-share-playlist, #btn-share-entry, #bk-wrap-share, [data-action="share"])
 // 5. Start and pause timers (#timer-start, #timer-stop, #home-timer-chip, .timer-play-btn, .timer-toggle)
 if (typeof document !== 'undefined') {
@@ -281,7 +294,7 @@ if (typeof document !== 'undefined') {
     }
 
     // 3. Top logo
-    if (t.closest('.brand-bar, #brand-bar, .page-header .page-title, h1.page-title')) {
+    if (t.closest('.brand-bar, #brand-bar, #books-brand, #home-brand, .home-page .page-title')) {
       AppUtils.haptic(18);
       return;
     }

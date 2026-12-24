@@ -22,7 +22,7 @@ state.playlistId = new URLSearchParams(window.location.search).get('playlistId')
 var forcedTypeParam = new URLSearchParams(window.location.search).get('type');
 if (!state.playlistId && !forcedTypeParam) window.location.href = '/home.html';
 
-AppAuth.requireAuth(function(user) {
+AppAuth.requireAuth(function (user) {
   state.uid = user.uid;
   state.existingEntries = [];
   Promise.all([AppDB.getAllEntries(user.uid), AppDB.getPlaylists(user.uid)]).then(function (results) {
@@ -36,7 +36,7 @@ AppAuth.requireAuth(function(user) {
 });
 
 function findDuplicate(r, seasonNum) {
-  return state.existingEntries.filter(function(e) {
+  return state.existingEntries.filter(function (e) {
     if (r.type === 'game') {
       var title = String(r.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       if (e.type !== 'game') return false;
@@ -61,6 +61,10 @@ function handleDuplicate(entry, title) {
     AppUtils.showToast('Already added in ' + duplicatePlaylistName(entry) + '.');
     return true;
   }
+  if (entry.completionStatus === 'wishlist') {
+    AppUtils.showToast('Already in your Watchlist — open it to mark as watched.');
+    return true;
+  }
   AppFlow.rewatch(title, entry.yearWatched).then(function (answer) {
     if (answer !== 'yes') return;
     AppDB.updateEntry(state.uid, entry.id, { rewatchCount: (Number(entry.rewatchCount) || 0) + 1 }).then(function () {
@@ -81,7 +85,7 @@ function initPage() {
   // we already know the type from the URL, so there's no flash of the wrong
   // (Movie) tab before switching to Game.
   if (forcedType) {
-    document.querySelectorAll('.media-tab').forEach(function(btn) {
+    document.querySelectorAll('.media-tab').forEach(function (btn) {
       var isGameTab = btn.dataset.type === 'game';
       btn.style.display = (forcedType === 'game') === isGameTab ? '' : 'none';
     });
@@ -92,27 +96,27 @@ function initPage() {
   var typePromise = forcedType
     ? Promise.resolve(forcedType)
     : db.collection('users').doc(state.uid)
-        .collection('playlists').doc(state.playlistId)
-        .get().then(function(doc) { return (doc.exists && doc.data().type) || 'media'; });
+      .collection('playlists').doc(state.playlistId)
+      .get().then(function (doc) { return (doc.exists && doc.data().type) || 'media'; });
 
-  typePromise.then(function(playlistType) {
-      state.type = playlistType === 'game' ? 'game' : 'movie';
-      document.getElementById('step1-heading').textContent = state.type === 'game' ? 'What did you play?' : 'What did you watch?';
+  typePromise.then(function (playlistType) {
+    state.type = playlistType === 'game' ? 'game' : 'movie';
+    document.getElementById('step1-heading').textContent = state.type === 'game' ? 'What did you play?' : 'What did you watch?';
 
-      document.querySelectorAll('.media-tab').forEach(function(btn) {
-        var isGameTab = btn.dataset.type === 'game';
-        btn.style.display = (playlistType === 'game') === isGameTab ? '' : 'none';
-        btn.classList.toggle('active', btn.dataset.type === state.type);
-      });
-
-      // Games only ever offer one tab (Game) — no point showing a tab bar
-      // to switch between options that don't exist. Hide it entirely.
-      var tabsWrap = document.querySelector('.media-type-tabs');
-      if (tabsWrap) tabsWrap.style.display = playlistType === 'game' ? 'none' : 'flex';
-      setupPlaylistChip();
-      if (window.setupMediaImport) window.setupMediaImport(state);
-      if (state.markWatchedEntryId) loadMarkWatchedEntry();
+    document.querySelectorAll('.media-tab').forEach(function (btn) {
+      var isGameTab = btn.dataset.type === 'game';
+      btn.style.display = (playlistType === 'game') === isGameTab ? '' : 'none';
+      btn.classList.toggle('active', btn.dataset.type === state.type);
     });
+
+    // Games only ever offer one tab (Game) — no point showing a tab bar
+    // to switch between options that don't exist. Hide it entirely.
+    var tabsWrap = document.querySelector('.media-type-tabs');
+    if (tabsWrap) tabsWrap.style.display = playlistType === 'game' ? 'none' : 'flex';
+    setupPlaylistChip();
+    if (window.setupMediaImport) window.setupMediaImport(state);
+    if (state.markWatchedEntryId) loadMarkWatchedEntry();
+  });
 
   buildYearSelect('year-select', 'selectedYear');
   buildYearSelect('game-year-select', 'gameYear');
@@ -137,7 +141,7 @@ function setupPlaylistChip() {
   }
   function pick(id) {
     state.playlistId = id;
-    if (id) try { localStorage.setItem('pl-last-playlist', id); } catch (e) {}
+    if (id) try { localStorage.setItem('pl-last-playlist', id); } catch (e) { }
     label(); checkCanAdd();
   }
   AppDB.getPlaylists(state.uid).then(function (all) {
@@ -189,9 +193,9 @@ function setupPlaylistChip() {
 }
 
 function setupMediaTabs() {
-  document.querySelectorAll('.media-tab').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      document.querySelectorAll('.media-tab').forEach(function(b) {
+  document.querySelectorAll('.media-tab').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.media-tab').forEach(function (b) {
         b.classList.remove('active');
       });
       btn.classList.add('active');
@@ -204,7 +208,7 @@ function setupMediaTabs() {
 }
 
 function showStep(n) {
-  document.querySelectorAll('.step').forEach(function(s) {
+  document.querySelectorAll('.step').forEach(function (s) {
     s.classList.remove('active');
   });
   document.getElementById('step-' + n).classList.add('active');
@@ -215,7 +219,7 @@ function buildYearSelect(elId, stateKey) {
   if (!select) return;
   select.innerHTML = '';
   var currentYear = new Date().getFullYear();
-  for (var y = currentYear; y >= 2015; y--) {
+  for (var y = currentYear; y >= 1950; y--) {
     var opt = document.createElement('option');
     opt.value = y;
     opt.textContent = y;
@@ -223,10 +227,17 @@ function buildYearSelect(elId, stateKey) {
   }
   state[stateKey] = currentYear;
   select.value = currentYear;
-  select.addEventListener('change', function() {
+  select.addEventListener('change', function () {
     state[stateKey] = parseInt(this.value);
-    if (elId === 'year-select') buildMonthChips('month-chips', 'selectedMonth', 'selectedYear');
-    if (elId === 'game-year-select') buildMonthChips('game-month-chips', 'gameMonth', 'gameYear');
+    if (elId === 'year-select') {
+      state.selectedMonth = null;
+      buildMonthChips('month-chips', 'selectedMonth', 'selectedYear');
+    }
+    if (elId === 'game-year-select') {
+      state.gameMonth = null;
+      buildMonthChips('game-month-chips', 'gameMonth', 'gameYear');
+    }
+    checkCanAdd();
   });
 }
 
@@ -234,12 +245,12 @@ function buildMonthChips(containerId, monthKey, yearKey) {
   var container = document.getElementById(containerId);
   if (!container) return;
   container.innerHTML = '';
-  var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var now = new Date();
   var currentMonth = now.getMonth() + 1;
   var currentYear = now.getFullYear();
 
-  months.forEach(function(m, i) {
+  months.forEach(function (m, i) {
     var btn = document.createElement('button');
     var monthNum = i + 1;
     btn.className = 'month-chip';
@@ -249,8 +260,8 @@ function buildMonthChips(containerId, monthKey, yearKey) {
     if (isFuture) {
       btn.classList.add('chip-disabled');
     } else {
-      btn.addEventListener('click', function() {
-        container.querySelectorAll('.month-chip').forEach(function(c) {
+      btn.addEventListener('click', function () {
+        container.querySelectorAll('.month-chip').forEach(function (c) {
           c.classList.remove('selected');
         });
         btn.classList.add('selected');
@@ -265,14 +276,14 @@ function buildMonthChips(containerId, monthKey, yearKey) {
 function buildEmojiRow() {
   var row = document.getElementById('emoji-row');
   row.innerHTML = '';
-  var emojis = ['😭','🙁','😐','😊','🤩'];
-  emojis.forEach(function(emoji, i) {
+  var emojis = ['😭', '🙁', '😐', '😊', '🤩'];
+  emojis.forEach(function (emoji, i) {
     var btn = document.createElement('button');
     btn.className = 'emoji-btn';
     btn.textContent = emoji;
-    btn.addEventListener('click', function() {
+    btn.addEventListener('click', function () {
       AppUtils.hapticRating();
-      row.querySelectorAll('.emoji-btn').forEach(function(b) { b.classList.remove('selected'); });
+      row.querySelectorAll('.emoji-btn').forEach(function (b) { b.classList.remove('selected'); });
       btn.classList.add('selected');
       state.selectedRating = i + 1;
       checkCanAdd();
@@ -285,13 +296,13 @@ function buildNumberRatingRow() {
   var row = document.getElementById('number-rating-row');
   row.innerHTML = '';
   for (var i = 1; i <= 10; i++) {
-    (function(num) {
+    (function (num) {
       var btn = document.createElement('button');
       btn.className = 'num-rating-btn';
       btn.textContent = num;
-      btn.addEventListener('click', function() {
+      btn.addEventListener('click', function () {
         AppUtils.hapticRating();
-        row.querySelectorAll('.num-rating-btn').forEach(function(b) { b.classList.remove('selected'); });
+        row.querySelectorAll('.num-rating-btn').forEach(function (b) { b.classList.remove('selected'); });
         btn.classList.add('selected');
         state.selectedGameRating = num;
         checkCanAdd();
@@ -303,9 +314,9 @@ function buildNumberRatingRow() {
 
 
 function setupCompletionButtons() {
-  document.querySelectorAll('.completion-btn').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      document.querySelectorAll('.completion-btn').forEach(function(b) { b.classList.remove('selected'); });
+  document.querySelectorAll('.completion-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.completion-btn').forEach(function (b) { b.classList.remove('selected'); });
       btn.classList.add('selected');
       state.selectedStatus = btn.dataset.status;
       applyStatusFields();
@@ -367,8 +378,8 @@ function updateMediaWishlistFields() {
 
 function setupSearch() {
   var input = document.getElementById('search-input');
-  var debouncedSearch = AppUtils.debounce(function(query) { doSearch(query); }, 300);
-  input.addEventListener('input', function() {
+  var debouncedSearch = AppUtils.debounce(function (query) { doSearch(query); }, 300);
+  input.addEventListener('input', function () {
     var query = this.value.trim();
     clearTimeout(state.searchTimer);
     state.searchToken++;
@@ -396,20 +407,20 @@ function doSearch(query) {
   else fn = AppIGDB.searchGames.bind(AppIGDB);
 
   if (state.type === 'game') {
-    state.searchTimer = setTimeout(function() {
+    state.searchTimer = setTimeout(function () {
       if (token !== state.searchToken) return;
       document.getElementById('search-status').textContent = 'Game search is taking longer than 20 seconds.';
       showManualGameOption(query);
     }, 20000);
   }
 
-  fn(query).then(function(results) {
+  fn(query).then(function (results) {
     if (token !== state.searchToken) return;
     clearTimeout(state.searchTimer);
     document.getElementById('manual-game-option').style.display = 'none';
     document.getElementById('search-status').textContent = '';
     renderResults(results);
-  }).catch(function(err) {
+  }).catch(function (err) {
     if (token !== state.searchToken) return;
     clearTimeout(state.searchTimer);
     console.error(err);
@@ -430,14 +441,14 @@ function showManualGameOption(query) {
   button.type = 'button';
   button.className = 'btn btn-ghost';
   button.textContent = 'Add game manually';
-  button.addEventListener('click', function() { openManualGameEntry(query); });
+  button.addEventListener('click', function () { openManualGameEntry(query); });
   container.appendChild(note);
   container.appendChild(button);
   container.style.display = 'block';
 }
 
 function readManualPoster(file) {
-  return new Promise(function(resolve, reject) {
+  return new Promise(function (resolve, reject) {
     if (!file) return resolve(null);
     if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
       return reject(new Error('Choose a JPG, PNG, or WebP image.'));
@@ -446,11 +457,11 @@ function readManualPoster(file) {
       return reject(new Error('Choose an image smaller than 10 MB.'));
     }
     var reader = new FileReader();
-    reader.onerror = function() { reject(new Error('Could not read the selected image.')); };
-    reader.onload = function() {
+    reader.onerror = function () { reject(new Error('Could not read the selected image.')); };
+    reader.onload = function () {
       var image = new Image();
-      image.onerror = function() { reject(new Error('Could not open the selected image.')); };
-      image.onload = function() {
+      image.onerror = function () { reject(new Error('Could not open the selected image.')); };
+      image.onload = function () {
         var scale = Math.min(1, 500 / image.width, 750 / image.height);
         var canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(image.width * scale));
@@ -487,8 +498,8 @@ function openManualGameEntry(query) {
   var titleInput = overlay.querySelector('#manual-game-title');
   var fileInput = overlay.querySelector('#manual-game-poster');
   var preview = overlay.querySelector('#manual-game-preview');
-  var cancel = function() { overlay.remove(); };
-  fileInput.addEventListener('change', function() {
+  var cancel = function () { overlay.remove(); };
+  fileInput.addEventListener('change', function () {
     var file = fileInput.files && fileInput.files[0];
     if (!file) {
       preview.style.display = 'none';
@@ -500,8 +511,8 @@ function openManualGameEntry(query) {
     preview.style.display = 'block';
   });
   overlay.querySelector('#manual-game-cancel').onclick = cancel;
-  overlay.addEventListener('click', function(event) { if (event.target === overlay) cancel(); });
-  overlay.querySelector('#manual-game-continue').onclick = function() {
+  overlay.addEventListener('click', function (event) { if (event.target === overlay) cancel(); });
+  overlay.querySelector('#manual-game-continue').onclick = function () {
     var title = titleInput.value.trim();
     if (!title) {
       titleInput.focus();
@@ -509,7 +520,7 @@ function openManualGameEntry(query) {
     }
     var button = this;
     button.disabled = true;
-    readManualPoster(fileInput.files && fileInput.files[0]).then(function(poster) {
+    readManualPoster(fileInput.files && fileInput.files[0]).then(function (poster) {
       if (preview._url) URL.revokeObjectURL(preview._url);
       overlay.remove();
       state.selectedResult = {
@@ -523,7 +534,7 @@ function openManualGameEntry(query) {
       };
       state.selectedSeason = null;
       showStep3();
-    }).catch(function(err) {
+    }).catch(function (err) {
       button.disabled = false;
       console.error(err);
       AppUtils.showToast(err.message);
@@ -540,7 +551,7 @@ function renderResults(results) {
     container.innerHTML = '<p class="text-sm text-muted" style="padding:12px 0">No results found.</p>';
     return;
   }
-  results.forEach(function(r) {
+  results.forEach(function (r) {
     var item = document.createElement('div');
     item.className = 'result-item';
     var posterUrl = AppUtils.getPosterUrl(r.poster);
@@ -549,12 +560,12 @@ function renderResults(results) {
     item.innerHTML = (
       '<img class="result-thumb" src="' + (posterUrl || '') + '" alt="' + AppUtils.esc(r.title) + '" onerror="this.style.background=\'#2a2a2a\'">' +
       '<div class="result-info">' +
-        '<p class="result-title">' + AppUtils.esc(r.title) + '</p>' +
-        '<p class="result-meta">' + (r.releaseYear || '—') + ' · ' + typeLabel +
-          (duplicate ? ' · <span style="color:var(--accent)">✓ Already added in ' + AppUtils.esc(duplicatePlaylistName(duplicate)) + '</span>' : '') + '</p>' +
+      '<p class="result-title">' + AppUtils.esc(r.title) + '</p>' +
+      '<p class="result-meta">' + (r.releaseYear || '—') + ' · ' + typeLabel +
+      (duplicate ? ' · <span style="color:var(--accent)">✓ Already added in ' + AppUtils.esc(duplicatePlaylistName(duplicate)) + '</span>' : '') + '</p>' +
       '</div>'
     );
-    item.addEventListener('click', function() {
+    item.addEventListener('click', function () {
       if (duplicate && handleDuplicate(duplicate, r.title)) return;
       state.selectedResult = r;
       state.selectedSeason = null;
@@ -577,13 +588,13 @@ function loadSeasons(tmdbId) {
   showStep(2);
   var list = document.getElementById('seasons-list');
   list.innerHTML = '<p class="text-muted text-sm" style="padding:16px 0">Loading seasons...</p>';
-  AppTMDB.getSeriesSeasons(tmdbId).then(function(seasons) {
+  AppTMDB.getSeriesSeasons(tmdbId).then(function (seasons) {
     list.innerHTML = '';
     if (!seasons || seasons.length === 0) {
       list.innerHTML = '<p class="text-muted">No seasons found.</p>';
       return;
     }
-    seasons.forEach(function(s) {
+    seasons.forEach(function (s) {
       var item = document.createElement('div');
       item.className = 'result-item';
       var posterUrl = AppUtils.getPosterUrl(s.poster, 154);
@@ -591,19 +602,19 @@ function loadSeasons(tmdbId) {
       item.innerHTML = (
         '<img class="result-thumb" src="' + (posterUrl || '') + '" alt="' + AppUtils.esc(s.seasonName) + '" onerror="this.style.background=\'#2a2a2a\'">' +
         '<div class="result-info">' +
-          '<p class="result-title">' + AppUtils.esc(s.seasonName) + '</p>' +
-          '<p class="result-meta">' + s.episodeCount + ' episodes' + (s.airYear ? ' · ' + s.airYear : '') +
-            (duplicate ? ' · <span style="color:var(--accent)">✓ Already added in ' + AppUtils.esc(duplicatePlaylistName(duplicate)) + '</span>' : '') + '</p>' +
+        '<p class="result-title">' + AppUtils.esc(s.seasonName) + '</p>' +
+        '<p class="result-meta">' + s.episodeCount + ' episodes' + (s.airYear ? ' · ' + s.airYear : '') +
+        (duplicate ? ' · <span style="color:var(--accent)">✓ Already added in ' + AppUtils.esc(duplicatePlaylistName(duplicate)) + '</span>' : '') + '</p>' +
         '</div>'
       );
-      item.addEventListener('click', function() {
+      item.addEventListener('click', function () {
         if (duplicate && handleDuplicate(duplicate, state.selectedResult.title + ' · ' + s.seasonName)) return;
         state.selectedSeason = s;
         showStep3();
       });
       list.appendChild(item);
     });
-  }).catch(function(err) {
+  }).catch(function (err) {
     console.error(err);
     list.innerHTML = '<p class="text-muted">Failed to load seasons.</p>';
   });
@@ -622,7 +633,7 @@ function prefetchDetails() {
   else if (r.type === 'game' && r.igdbId) state.pre = AppIGDB.getGameDetails(r.igdbId).then(function (d) { return [0, d.genres]; });
   else if (r.type === 'movie') state.pre = AppTMDB.getMovieDetails(r.tmdbId).then(function (d) { return [d.runtime, d.genres]; });
   else if (s) state.pre = Promise.all([AppTMDB.getSeasonRuntime(r.tmdbId, s.seasonNumber), AppTMDB.getSeriesGenres(r.tmdbId)]).then(function (x) { return [x[0] * (s.episodeCount || 1), x[1]]; });
-  if (state.pre) state.pre.catch(function () {});
+  if (state.pre) state.pre.catch(function () { });
 }
 
 function loadMarkWatchedEntry() {
@@ -689,13 +700,16 @@ function showStep3() {
   state.selectedGameRating = null;
   state.selectedStatus = null;
   state.gameMonth = null;
-  document.querySelectorAll('.month-chip').forEach(function(c) { c.classList.remove('selected'); });
-  document.querySelectorAll('.emoji-btn').forEach(function(b) { b.classList.remove('selected'); });
-  document.querySelectorAll('.num-rating-btn').forEach(function(b) { b.classList.remove('selected'); });
-  document.querySelectorAll('.completion-btn').forEach(function(b) { b.classList.remove('selected'); });
+  document.querySelectorAll('.month-chip').forEach(function (c) { c.classList.remove('selected'); });
+  document.querySelectorAll('.emoji-btn').forEach(function (b) { b.classList.remove('selected'); });
+  document.querySelectorAll('.num-rating-btn').forEach(function (b) { b.classList.remove('selected'); });
+  document.querySelectorAll('.completion-btn').forEach(function (b) { b.classList.remove('selected'); });
   document.getElementById('game-extra-fields').style.display = 'block';
   document.getElementById('playtime-input').value = '';
   document.getElementById('review-input').value = '';
+  var ri = document.getElementById('reason-input'), rl = document.getElementById('reason-label');
+  if (ri) { ri.value = ''; ri.style.display = 'none'; }
+  if (rl) rl.style.display = 'none';
   document.getElementById('btn-add').disabled = true;
 
   // Show right fields
@@ -709,12 +723,12 @@ function showStep3() {
 }
 
 function setupBackButtons() {
-  document.getElementById('btn-back-s1').addEventListener('click', function() {
+  document.getElementById('btn-back-s1').addEventListener('click', function () {
     var pp = new URLSearchParams(window.location.search).get('playlistId');
     window.location.href = pp ? '/playlist.html?id=' + pp : (state.type === 'game' ? '/home.html?tab=games' : '/home.html');
   });
-  document.getElementById('btn-back-s2').addEventListener('click', function() { showStep(1); });
-  document.getElementById('btn-back-s3').addEventListener('click', function() {
+  document.getElementById('btn-back-s2').addEventListener('click', function () { showStep(1); });
+  document.getElementById('btn-back-s3').addEventListener('click', function () {
     if (state.markWatchedEntryId) {
       window.location.href = '/entry.html?id=' + encodeURIComponent(state.markWatchedEntryId);
       return;
@@ -734,7 +748,7 @@ function clearSearch() {
   document.getElementById('manual-game-option').style.display = 'none';
 }
 
-document.getElementById('btn-add').addEventListener('click', function() {
+document.getElementById('btn-add').addEventListener('click', function () {
   var btn = document.getElementById('btn-add');
   btn.disabled = true;
   btn.textContent = 'Saving...';
@@ -761,7 +775,8 @@ document.getElementById('btn-add').addEventListener('click', function() {
       entry.seasonName = null;
       entry.completionStatus = state.selectedStatus;
       entry.gameRating = state.selectedGameRating || null;
-      entry.playtime = parseInt(document.getElementById('playtime-input').value) || null;
+      var ptVal = parseFloat(document.getElementById('playtime-input').value);
+      entry.playtime = isNaN(ptVal) || ptVal <= 0 ? null : Math.round(ptVal * 10) / 10;
       entry.category = (genres && genres[0]) || (r.genres && r.genres[0]) || null;
       entry.review = document.getElementById('review-input').value.trim() || null;
       entry.dropReason = state.selectedStatus === 'dropped'
@@ -786,6 +801,11 @@ document.getElementById('btn-add').addEventListener('click', function() {
       entry.category = null;
       entry.review = state.markWatchedEntry ? (state.markWatchedEntry.review || null) : null;
       if (r.type === 'movie' && !isWatchlist && document.getElementById('theatre-input').checked) entry.theatre = true;
+      if (r.backdrop) entry.backdrop = r.backdrop;
+      if (saveEntry._meta) {
+        if (saveEntry._meta.backdrop) entry.backdrop = saveEntry._meta.backdrop;
+        if (saveEntry._meta.director) entry.director = saveEntry._meta.director;
+      }
     }
 
     var targetName = isGame ? ({
@@ -799,20 +819,20 @@ document.getElementById('btn-add').addEventListener('click', function() {
       ? AppDB.getOrCreatePlaylist(state.uid, targetName, 'game')
       : Promise.resolve(state.playlistId);
 
-    playlistPromise.then(function(pid) {
+    playlistPromise.then(function (pid) {
       entry.playlistId = pid;
-      if (!isGame) try { localStorage.setItem('pl-last-playlist', pid); } catch (e) {}
+      if (!isGame) try { localStorage.setItem('pl-last-playlist', pid); } catch (e) { }
       if (state.markWatchedEntryId) {
         entry.addedAt = firebase.firestore.FieldValue.serverTimestamp();
-        return AppDB.updateEntry(state.uid, state.markWatchedEntryId, entry).then(function() { return pid; });
+        return AppDB.updateEntry(state.uid, state.markWatchedEntryId, entry).then(function () { return pid; });
       }
-      return AppDB.addEntry(state.uid, entry).then(function() { return pid; });
+      return AppDB.addEntry(state.uid, entry).then(function () { return pid; });
     })
-      .then(function(pid) {
+      .then(function (pid) {
         sessionStorage.setItem('pl-back', state.type === 'game' ? '/home.html?tab=games' : '/home.html');
         window.location.replace('/playlist.html?id=' + pid);
       })
-      .catch(function(err) {
+      .catch(function (err) {
         console.error(err);
         updateMediaWishlistFields();
         AppUtils.showToast('Failed to save. Try again.');
@@ -824,22 +844,22 @@ document.getElementById('btn-add').addEventListener('click', function() {
       .catch(function () { saveEntry(r.type === 'game' ? 0 : r.type === 'movie' ? 90 : 30 * ((s && s.episodeCount) || 1), r.genres || []); });
   } else if (r.type === 'game' && r.igdbId) {
     AppIGDB.getGameDetails(r.igdbId)
-      .then(function(details) { saveEntry(0, details.genres); })
-      .catch(function() { saveEntry(0, r.genres || []); });
+      .then(function (details) { saveEntry(0, details.genres); })
+      .catch(function () { saveEntry(0, r.genres || []); });
   } else if (r.type === 'game') {
     saveEntry(0, r.genres || []);
   } else if (r.type === 'movie') {
     AppTMDB.getMovieDetails(r.tmdbId)
-      .then(function(details) { saveEntry(details.runtime, details.genres); })
-      .catch(function() { saveEntry(90, []); });
+      .then(function (details) { saveEntry._meta = details; saveEntry(details.runtime, details.genres); })
+      .catch(function () { saveEntry(90, []); });
   } else {
     var epCount = s.episodeCount || 1;
     Promise.all([
       AppTMDB.getSeasonRuntime(r.tmdbId, s.seasonNumber),
       AppTMDB.getSeriesGenres(r.tmdbId)
-    ]).then(function(results) {
+    ]).then(function (results) {
       saveEntry(results[0] * epCount, results[1]);
-    }).catch(function() {
+    }).catch(function () {
       saveEntry(30 * epCount, []);
     });
   }

@@ -59,7 +59,7 @@
     try {
       if (prefs.avatar) localStorage.setItem('pl-avatar', JSON.stringify({ uid: user.uid, url: prefs.avatar }));
       else localStorage.removeItem('pl-avatar');
-    } catch (e) {}
+    } catch (e) { }
   }
 
   AppAuth.requireAuth(function (u) {
@@ -68,7 +68,7 @@
     try {
       var c = JSON.parse(localStorage.getItem('pl-avatar') || 'null');
       if (c && c.uid === u.uid) prefs.avatar = c.url;
-    } catch (e) {}
+    } catch (e) { }
     paint(); marks();
     var getPrefs = (window.AppDB && AppDB.getPrefs) ? AppDB.getPrefs(u.uid) : ref.get().then(function (d) { return d.exists ? d.data() : {}; });
     getPrefs.then(function (loaded) {
@@ -90,9 +90,10 @@
       cacheAvatar(); paint(); marks();
 
       if (window.AppTrophies && $('trophy-preview-text')) {
+        var booksOn = localStorage.getItem('pl-books') === '1';
         Promise.all([
           (window.AppDB ? AppDB.getAllEntries(user.uid) : Promise.resolve([])).catch(function () { return []; }),
-          (window.AppDB && AppDB.getBooks ? AppDB.getBooks(user.uid) : Promise.resolve([])).catch(function () { return []; })
+          (booksOn && window.AppDB && AppDB.getBooks ? AppDB.getBooks(user.uid) : Promise.resolve([])).catch(function () { return []; })
         ]).then(function (results) {
           var entries = results[0] || [];
           var books = results[1] || [];
@@ -103,7 +104,7 @@
           console.error('Trophies preview failed', err);
         });
       }
-    }).catch(function () {});
+    }).catch(function () { });
   });
 
   if (!settings) return;

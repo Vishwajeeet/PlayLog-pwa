@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
 
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
   <meta name="theme-color" content="#0d0d0d">
 
@@ -20,8 +20,9 @@
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/css/themes.css">
   <link rel="stylesheet" href="/css/animations.css">
+  <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/whatsnew.css">
-  <script>(function(){var t=localStorage.getItem('pl-visual-theme')||'library';document.documentElement.setAttribute('data-visual-theme',t);})()</script>
+  <script>(function(){var t=localStorage.getItem('pl-visual-theme')||'library';if(t==='classic')t='glass';document.documentElement.setAttribute('data-visual-theme',t);var m=localStorage.getItem('pl-theme')||'dark';if(m==='system')m=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=m;})()</script>
 </head>
 
 <body class="home-page">
@@ -44,20 +45,12 @@
 
           <a href="/account.html" class="icon-btn acct-btn" id="btn-account" title="Settings"><span class="acct-avatar" id="acct-avatar"></span></a>
 
-          <!-- <button class="icon-btn" id="btn-signout" hidden>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
-              <line x1="12" y1="2" x2="12" y2="12"></line>
-            </svg>
-          </button> -->
-
         </div>
 
       </header>
       <div class="type-pills" id="type-pills">
-        <button class="type-pill" data-tab="media" type="button">🎬 Movies & Series</button>
-        <button class="type-pill" data-tab="games" type="button"> Games</button>
+        <button class="type-pill" data-tab="media" type="button">🎬 Movies &amp; Series</button>
+        <button class="type-pill" data-tab="games" type="button">🎮 Games</button>
       </div>
       <a id="home-timer-chip" class="home-timer-chip" href="/timer.html" hidden></a>
       <div id="fun-fact" class="fun-fact-box">
@@ -229,50 +222,6 @@
     </div>
 
   </div>
-  <!-- Account -->
-  <!-- <div class="modal-overlay" id="account-modal">
-    <div class="modal-box">
-      <div class="acct-head">
-        <label class="acct-avatar acct-avatar-lg" for="avatar-input" id="acct-avatar-lg" title="Change photo"></label>
-        <input type="file" id="avatar-input" accept="image/*" style="display:none">
-        <div>
-          <p class="acct-name" id="acct-name"></p>
-          <p class="text-sm text-muted" id="acct-email"></p>
-        </div>
-      </div>
-      <button class="btn btn-ghost" id="btn-remove-avatar" style="display:none;margin-top:12px;font-size:13px;padding:8px 14px;width:auto">Remove photo</button>
-
-      <p class="acct-label">Default tab</p>
-      <div class="toggle-pair" id="pref-tab" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:0">
-        <button class="toggle-btn" data-v="media">Movies</button>
-        <button class="toggle-btn" data-v="games">Games</button>
-        <button class="toggle-btn" data-v="last">Last used</button>
-      </div>
-
-      <p class="acct-label">Playlist layout</p>
-      <div class="toggle-pair" id="pref-layout" style="grid-template-columns:1fr 1fr;margin-bottom:0">
-        <button class="toggle-btn" data-v="flat">All entries</button>
-        <button class="toggle-btn" data-v="grouped">By month</button>
-      </div>
-
-      <button class="btn btn-ghost" id="btn-close-account" style="margin-top:24px">Close</button>
-      <button class="btn btn-danger" id="btn-signout" style="margin-top:10px">Log out</button>
-    </div>
-  </div> -->
-
-  <!-- Logout Confirm -->
-  <div class="modal-overlay" id="logout-modal">
-    <div class="modal-box">
-      <p class="modal-title">Sign out?</p>
-      <p style="color:var(--text-muted);margin-bottom:24px">
-        You'll need to sign in again to access your data.
-      </p>
-      <div class="modal-actions">
-        <button class="btn btn-ghost" id="btn-cancel-logout">Cancel</button>
-        <button class="btn btn-danger" id="btn-confirm-logout">Sign Out</button>
-      </div>
-    </div>
-  </div>
   <div id="toast" class="toast"></div>
 
   <!-- Firebase CDN -->
@@ -287,7 +236,6 @@
   <script src="/js/auth.js"></script>
   <script src="/js/utils.js"></script>
   <script src="/js/firestore.js"></script>
-  <script src="/js/tmdb.js"></script>
   <script src="/js/igdb.js"></script>
 
   <!-- Page script -->

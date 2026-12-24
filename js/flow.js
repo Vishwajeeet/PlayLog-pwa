@@ -1,11 +1,11 @@
 window.AppFlow = {
   undo: function (uid, id, data) {
-    try { sessionStorage.setItem('pl-undo', JSON.stringify({ uid: uid, id: id, data: AppBackup._ser(data) })); } catch (e) {}
+    try { sessionStorage.setItem('pl-undo', JSON.stringify({ uid: uid, id: id, data: AppBackup._ser(data) })); } catch (e) { }
   },
 
   showUndo: function (uid, onDone) {
     var u = null;
-    try { u = JSON.parse(sessionStorage.getItem('pl-undo') || 'null'); } catch (e) {}
+    try { u = JSON.parse(sessionStorage.getItem('pl-undo') || 'null'); } catch (e) { }
     sessionStorage.removeItem('pl-undo');
     if (!u || u.uid !== uid) return;
     var tt = document.getElementById('toast'); if (tt) tt.classList.remove('show');
@@ -58,7 +58,7 @@ window.AppFlow = {
     return new Promise(function (resolve) {
       var now = new Date(), rating = null;
       var done = status === 'completed', drop = status === 'dropped', play = status === 'playing';
-      var mo = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map(function (m, i) {
+      var mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map(function (m, i) {
         return '<option value="' + (i + 1) + '"' + (i === now.getMonth() ? ' selected' : '') + '>' + m + '</option>';
       }).join('');
       var yr = ''; for (var y = now.getFullYear(); y >= 2015; y--) yr += '<option>' + y + '</option>';
@@ -95,7 +95,8 @@ window.AppFlow = {
       ok.onclick = function () {
         var m = +q('#aw-m').value, yv = +q('#aw-y').value;
         if (yv === now.getFullYear() && m > now.getMonth() + 1) return AppUtils.showToast('Pick a past or current month.');
-        var d = { completionStatus: status, monthWatched: m, yearWatched: yv, playtime: parseInt(q('#aw-h').value) || null };
+        var pt = parseFloat(q('#aw-h').value);
+        var d = { completionStatus: status, monthWatched: m, yearWatched: yv, playtime: isNaN(pt) || pt <= 0 ? null : Math.round(pt * 10) / 10 };
         if (!play) { d.gameRating = rating; d.review = q('#aw-v').value.trim() || null; }
         if (drop) d.dropReason = q('#aw-r').value.trim() || null;
         ov.remove(); resolve(d);

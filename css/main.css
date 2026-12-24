@@ -1,7 +1,5 @@
 
 
-#s-total-titles { display: none !important; }
-
 :root {
   --bg-primary: #0d0d0d;
   --bg-card: #1a1a1a;
@@ -17,7 +15,6 @@
 }
 
 .viz-m{--vz:var(--viz-media-accent, #c9a84c)}.viz-g{--vz:var(--viz-games-accent, #7c3aed)}
-#media-stats-strip,#games-stats-strip{display:none!important}
 .viz-hero{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
 .viz-hero div{background:var(--bg-card);border-radius:12px;padding:16px}
 .viz-hero b{display:block;font-size:26px;color:var(--vz)}
@@ -25,10 +22,6 @@
 .viz-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px}
 .viz-chips span{background:var(--bg-card);border-radius:20px;padding:6px 12px;font-size:12px;color:var(--text-muted)}
 .viz-card{background:var(--bg-card);border-radius:12px;padding:16px;margin-bottom:20px}
-.viz-scroll{overflow-x:auto}
-.viz-heat{display:grid;grid-template-columns:44px repeat(12,minmax(24px,1fr));gap:4px;min-width:360px;font-size:10px;text-align:center}
-.viz-heat em{font-style:normal;color:var(--text-muted);line-height:24px}
-.viz-heat span{height:24px;line-height:24px;border-radius:4px}
 .viz-cols{display:flex;align-items:flex-end;gap:8px;min-height:130px}
 .viz-cols div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;font-size:12px}
 .viz-cols i{width:100%;background:var(--vz);border-radius:4px 4px 0 0;min-height:2px}
@@ -546,12 +539,15 @@ select#game-year-select option {
   color: #000;
   font-weight: 600;
 }
-.month-chip:hover,
-.year-chip:hover,
-.chip:hover {
-
-  background: #2a2a2a;
-
+.month-chip:hover:not(.selected),
+.year-chip:hover:not(.active),
+.chip:hover:not(.selected) {
+  background: var(--bg-card-2, #2a2a2a);
+}
+.month-chip.selected:hover,
+.year-chip.active:hover,
+.chip.selected:hover {
+  filter: brightness(1.06);
 }
 
 .chip-disabled {

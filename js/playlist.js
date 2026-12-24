@@ -102,9 +102,12 @@ AppAuth.requireAuth(function (user) {
 
         updateEntryCount();
 
-        renderEntries(allEntries);
+        plRefresh();
 
-        setupFilterListeners();
+        if (!filterListenersBound) {
+          setupFilterListeners();
+          filterListenersBound = true;
+        }
 
       })
       .catch(function (err) {
@@ -119,14 +122,18 @@ AppAuth.requireAuth(function (user) {
 
   }
 
+  var filterListenersBound = false;
+
   function showSkeletons() {
 
-    var grid =
+    var container =
       document.getElementById(
         'entries-container'
       );
 
-    grid.innerHTML = '';
+    container.innerHTML = '';
+    var grid = document.createElement('div');
+    grid.className = 'grid-2';
 
     for (var i = 0; i < 6; i++) {
 
@@ -139,6 +146,7 @@ AppAuth.requireAuth(function (user) {
       grid.appendChild(s);
 
     }
+    container.appendChild(grid);
 
   }
 
@@ -174,14 +182,10 @@ AppAuth.requireAuth(function (user) {
 
   function plRefresh() {
     var l = getFilteredEntries();
-    var rBtn = document.getElementById('btn-random-entry');
-    if (rBtn) {
-      rBtn.style.display = l.length >= 2 ? '' : 'none';
-      rBtn._pool = l;
-    }
     renderEntries(l);
-    if (plQuery || plSort === 'theatre') document.getElementById('entry-count').textContent = l.length + ' of ' + allEntries.length;
-    else updateEntryCount();
+    if (plQuery || plSort === 'theatre') {
+      document.getElementById('entry-count').textContent = l.length + ' of ' + allEntries.length + ' title' + (allEntries.length !== 1 ? 's' : '');
+    } else updateEntryCount();
   }
 
   document.getElementById('pl-search').addEventListener('input', AppUtils.debounce(function () {
@@ -253,12 +257,12 @@ AppAuth.requireAuth(function (user) {
         btn.classList.add('active');
 
         currentFilter = btn.dataset.filter;
-        
-        
+
+
 
         updateEntryCount();
 
-        renderEntries(getFilteredEntries());
+        plRefresh();
 
       });
 
@@ -277,23 +281,21 @@ AppAuth.requireAuth(function (user) {
     var posterUrl = AppUtils.getPosterUrl(entry.poster);
     var posterHTML = posterUrl
       ? '<img class="poster-img" loading="lazy" src="' + posterUrl + '" alt="' + AppUtils.esc(entry.title) + '" onerror="this.style.display=\'none\'">'
-      : '<div class="poster-placeholder">' + (entry.type === 'game' ? '' : '🎬') + '</div>';
+      : '<div class="poster-placeholder">' + (entry.type === 'game' ? '🎮' : '🎬') + '</div>';
 
-    var seasonBadge = '';
-    if (entry.type === 'series') {
-      seasonBadge = '<span class="badge badge-tl">S' + entry.season + '</span>';
-    } else if (false) {
-      var statusColors = { completed: '#22c55e', playing: '#f59e0b', dropped: '#ef4444', wishlist: '#6366f1' };
-      var statusLabels = { completed: '', playing: '', dropped: '❌', wishlist: '' };
-      var st = entry.completionStatus || 'wishlist';
-      seasonBadge = '<span class="badge badge-tl" style="background:' + (statusColors[st] || '#6366f1') + ';color:#000">' + (statusLabels[st] || '') + '</span>';
+    var tlBadges = [];
+    if (entry.type === 'series' && entry.season) {
+      tlBadges.push('<span class="badge">S' + AppUtils.esc(entry.season) + '</span>');
     }
     if (currentName !== 'Watchlist' && entry.type !== 'game' && entry.completionStatus === 'wishlist') {
-      seasonBadge += '<span class="badge" style="top:' + (entry.type === 'series' ? 34 : 8) + 'px;left:8px">Watchlist</span>';
+      tlBadges.push('<span class="badge">Watchlist</span>');
     }
-
-    
-    if (entry.rewatchCount) seasonBadge += '<span class="badge" style="top:' + (entry.type === 'series' ? 34 : 8) + 'px;left:8px">🔁 Rewatched ' + entry.rewatchCount + '×</span>';
+    if (entry.rewatchCount) {
+      tlBadges.push('<span class="badge">🔁 ' + entry.rewatchCount + '×</span>');
+    }
+    var seasonBadge = tlBadges.length
+      ? '<div class="badge-tl-stack" style="position:absolute;top:8px;left:8px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;z-index:2;pointer-events:none">' + tlBadges.map(function (b) { return b.replace('class="badge"', 'class="badge" style="position:static"'); }).join('') + '</div>'
+      : '';
     var ratingBadge = '';
     if (entry.type === 'game') {
       ratingBadge = entry.gameRating
@@ -549,8 +551,6 @@ AppAuth.requireAuth(function (user) {
       var button = document.getElementById('btn-game-' + status);
       button.style.display = entry.type === 'game' && entry.completionStatus !== status ? '' : 'none';
     });
-    document.getElementById('btn-move-entry').style.display = isMediaWishlist ? 'none' : '';
-    document.getElementById('btn-share-entry').style.display = isMediaWishlist ? 'none' : '';
     document.getElementById('btn-delete-entry').style.display = '';
 
     document.getElementById(
@@ -823,8 +823,8 @@ AppAuth.requireAuth(function (user) {
           playlistId: newPlaylistId
         };
 
-        var pt = parseInt(document.getElementById('edit-playtime-input').value);
-        updateData.playtime = isNaN(pt) ? null : pt;
+        var pt = parseFloat(document.getElementById('edit-playtime-input').value);
+        updateData.playtime = isNaN(pt) || pt <= 0 ? null : Math.round(pt * 10) / 10;
 
         return AppDB.updateEntry(uid, currentEditEntry.id, updateData);
 
@@ -850,27 +850,31 @@ AppAuth.requireAuth(function (user) {
 
     if (currentEditEntry.type === 'game') {
       updateData.gameRating = currentEditEntry.gameRating;
-      var pt = parseInt(document.getElementById('edit-playtime-input').value);
-      updateData.playtime = isNaN(pt) ? null : pt;
+      var pt = parseFloat(document.getElementById('edit-playtime-input').value);
+      updateData.playtime = isNaN(pt) || pt <= 0 ? null : Math.round(pt * 10) / 10;
     } else {
       updateData.rating = currentEditEntry.rating;
     }
 
+    var edited = currentEditEntry;
     AppDB.updateEntry(
       uid,
-      currentEditEntry.id,
+      edited.id,
       updateData
     )
       .then(function () {
 
+        Object.assign(edited, updateData);
         document.getElementById(
           'edit-entry-modal'
         ).classList.remove('open');
 
         updateRatingBadge(
-          currentEditEntry.id,
-          currentEditEntry.rating
+          edited.id,
+          edited.type === 'game' ? edited.gameRating : edited.rating,
+          edited.type
         );
+        if (layoutMode === 'grouped' || plSort === 'rating' || plSort === 'length') plRefresh();
 
         AppUtils.showToast(
           'Updated ✓'
@@ -889,22 +893,38 @@ AppAuth.requireAuth(function (user) {
 
   }
 
-  function updateRatingBadge(entryId, newRating) {
+  function updateRatingBadge(entryId, newRating, type) {
 
-    var card = document.querySelector(
+    var el = document.querySelector(
       '[data-entry-id="' + entryId + '"]'
-    ).closest('.card');
+    );
+    var card = el ? el.closest('.card') : null;
 
     if (!card) return;
 
-    var ratingBadge =
-      card.querySelector('.badge-tr');
+    var wrap = card.querySelector('.poster-wrap');
+    var ratingBadge = card.querySelector('.badge-tr');
 
-    if (ratingBadge) {
+    if (newRating == null || newRating === '') {
+      if (ratingBadge) ratingBadge.remove();
+      return;
+    }
 
-      ratingBadge.textContent =
-        AppUtils.ratingToEmoji(newRating);
-
+    if (type === 'game') {
+      if (!ratingBadge && wrap) {
+        ratingBadge = document.createElement('span');
+        ratingBadge.className = 'badge badge-tr badge-rating-big';
+        ratingBadge.style.cssText = 'background:var(--accent-game);color:#fff';
+        wrap.appendChild(ratingBadge);
+      }
+      if (ratingBadge) ratingBadge.textContent = newRating;
+    } else {
+      if (!ratingBadge && wrap) {
+        ratingBadge = document.createElement('span');
+        ratingBadge.className = 'badge badge-tr';
+        wrap.appendChild(ratingBadge);
+      }
+      if (ratingBadge) ratingBadge.textContent = AppUtils.ratingToEmoji(newRating);
     }
 
   }
@@ -943,22 +963,24 @@ AppAuth.requireAuth(function (user) {
           'delete-confirm-modal'
         ).classList.remove('open');
 
-        var card = document.querySelector(
+        var el = document.querySelector(
           '[data-entry-id="' +
-          currentDeleteEntry.id +
+          delId +
           '"]'
-        ).closest('.card');
+        );
+        var card = el ? el.closest('.card') : null;
 
         if (card) {
           card.style.opacity = '0';
 
           setTimeout(function () {
             card.remove();
+            if (allEntries.length === 0) plRefresh();
           }, 200);
         }
 
         allEntries = allEntries.filter(function (e) {
-          return e.id !== currentDeleteEntry.id;
+          return e.id !== delId;
         });
 
         updateEntryCount();
@@ -1048,7 +1070,7 @@ AppAuth.requireAuth(function (user) {
 
     filtered.forEach(function (pl0) {
 
-      var playlist = Object.assign({}, pl0, { name: AppUtils.esc(pl0.name) });
+      var playlist = pl0;
 
       var entryCount = 0;
 
@@ -1070,7 +1092,7 @@ AppAuth.requireAuth(function (user) {
 
         '<p style="font-weight:600;font-size:15px;color:var(--text-primary);margin-bottom:4px">' +
 
-        playlist.name +
+        AppUtils.esc(playlist.name) +
 
         '</p>' +
 
@@ -1119,7 +1141,8 @@ AppAuth.requireAuth(function (user) {
     AppDB.moveEntry(
       uid,
       entryId,
-      newPlaylistId
+      newPlaylistId,
+      { playlistName: playlistName, entryType: en && en.type }
     )
       .then(function () {
 
@@ -1127,15 +1150,15 @@ AppAuth.requireAuth(function (user) {
           'move-to-modal'
         ).classList.remove('open');
 
-        var card = document.querySelector(
-          '[data-entry-id="' + entryId + '"]'
-        ).closest('.card');
+        var el = document.querySelector('[data-entry-id="' + entryId + '"]');
+        var card = el ? el.closest('.card') : null;
 
         if (card) {
           card.style.opacity = '0';
 
           setTimeout(function () {
             card.remove();
+            if (allEntries.length === 0) plRefresh();
           }, 200);
         }
 
@@ -1389,7 +1412,7 @@ AppAuth.requireAuth(function (user) {
         row.appendChild(btn);
       })(i);
     }
-    row.dataset.selected = '';
+    row.dataset.selected = selectedRating != null && selectedRating !== '' ? String(selectedRating) : '';
   }
 
   document.getElementById(
@@ -1487,15 +1510,6 @@ AppAuth.requireAuth(function (user) {
     }
 
   });
-
-  function goToAdd() {
-
-    window.location.href =
-      '/add.html?playlistId=' +
-      playlistId +
-      '&type=' + (currentPlaylistType || 'media');
-
-  }
 
   document.getElementById(
     'btn-back'
@@ -1597,61 +1611,5 @@ AppAuth.requireAuth(function (user) {
       });
 
   });
-
-  var randomBtn = document.getElementById('btn-random-entry');
-  if (randomBtn) {
-    randomBtn.addEventListener('click', function () {
-      var pool = (this._pool && this._pool.length) ? this._pool : getFilteredEntries();
-      if (!pool.length) return AppUtils.showToast('No titles to pick from.');
-      var lastId = null;
-      function pickOne() {
-        if (pool.length === 1) return pool[0];
-        var next = pool.filter(function (x) { return x.id !== lastId; });
-        return (next.length ? next : pool)[Math.floor(Math.random() * (next.length ? next.length : pool.length))];
-      }
-      var cur = pickOne();
-      lastId = cur.id;
-      var ov = document.createElement('div');
-      ov.className = 'modal-overlay open';
-      function paint(item) {
-        var metaParts = [];
-        if (item.type === 'game') {
-          metaParts.push('🎮 Game');
-          if (item.gameRating) metaParts.push('★ ' + item.gameRating + '/10');
-          if (item.playtime) metaParts.push(item.playtime + 'h');
-        } else {
-          metaParts.push(item.type === 'series' ? '📺 Series' : '🎬 Movie');
-          if (item.rating) metaParts.push(AppUtils.ratingToEmoji(item.rating));
-          if (item.yearWatched) metaParts.push(String(item.yearWatched));
-        }
-        var poster = AppUtils.getPosterUrl(item.poster);
-        ov.innerHTML =
-          '<div class="modal-box" style="max-width:420px">' +
-          '<p class="modal-title">🎲 Pick for me</p>' +
-          '<div style="display:flex;gap:14px;align-items:center;margin:10px 0 18px">' +
-          (poster ? '<img src="' + AppUtils.esc(poster) + '" alt="" style="width:72px;height:108px;object-fit:cover;border-radius:10px;flex-shrink:0">' : '<div style="width:72px;height:108px;border-radius:10px;background:rgba(255,255,255,0.06);flex-shrink:0"></div>') +
-          '<div style="min-width:0"><p style="font-size:17px;font-weight:700;margin:0 0 6px">' + AppUtils.esc(item.title) + '</p>' +
-          '<p class="text-sm text-muted" style="margin:0">' + AppUtils.esc(metaParts.join(' · ')) + '</p></div></div>' +
-          '<div class="modal-actions" style="flex-wrap:wrap;gap:8px">' +
-          '<button type="button" class="btn btn-primary" id="plr-open">Open Details</button>' +
-          (pool.length > 1 ? '<button type="button" class="btn btn-ghost" id="plr-spin">🎲 Spin Again</button>' : '') +
-          '<button type="button" class="btn btn-ghost" id="plr-close">Close</button></div></div>';
-        ov.querySelector('#plr-open').onclick = function () {
-          sessionStorage.setItem('pl-back', window.location.href);
-          window.location.href = '/entry.html?id=' + encodeURIComponent(item.id);
-        };
-        var sp = ov.querySelector('#plr-spin');
-        if (sp) sp.onclick = function () {
-          cur = pickOne();
-          lastId = cur.id;
-          paint(cur);
-        };
-        ov.querySelector('#plr-close').onclick = function () { ov.remove(); };
-      }
-      ov.addEventListener('click', function (ev) { if (ev.target === ov) ov.remove(); });
-      paint(cur);
-      document.body.appendChild(ov);
-    });
-  }
 
 });

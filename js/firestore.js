@@ -31,7 +31,8 @@
 
   function applyRewatchRuntime(list) {
     return list.filter(function (e) { return e.type !== 'book'; }).map(function (e) {
-      return e.rewatchCount && e.runtime ? Object.assign({}, e, { runtime: e.runtime * (1 + e.rewatchCount) }) : e;
+      var rc = Number(e.rewatchCount) || 0;
+      return rc && e.runtime ? Object.assign({}, e, { totalRuntime: e.runtime * (1 + rc) }) : e;
     });
   }
 
@@ -186,23 +187,38 @@
       });
       return db.collection('users').doc(uid)
         .collection('entries').add(data).then(function (r) {
-          clearKey('pl-entries');
-          clearKey('pl-books-data');
+          if (entryData && entryData.type === 'book') clearKey('pl-books-data');
+          else clearKey('pl-entries');
           return r;
         });
     },
 
     getEntriesByPlaylist: function (uid, playlistId) {
+      var cached = readCache('pl-entries', uid);
+      if (cached) {
+        return Promise.resolve(applyRewatchRuntime(cached.filter(function (e) { return e.playlistId === playlistId; })));
+      }
       return db.collection('users').doc(uid)
         .collection('entries')
         .where('playlistId', '==', playlistId)
         .orderBy('addedAt', 'desc')
         .get()
         .then(function (snap) {
-          return snap.docs.map(function (doc) {
+          return applyRewatchRuntime(snap.docs.map(function (doc) {
             return Object.assign({ id: doc.id }, doc.data());
-          });
+          }));
         });
+    },
+
+    getTimers: function (uid) {
+      if (!uid) return Promise.resolve({});
+      return db.collection('users').doc(uid).collection('timers').get()
+        .then(function (snap) {
+          var map = {};
+          snap.docs.forEach(function (d) { map[d.id] = d.data(); });
+          return map;
+        })
+        .catch(function () { return {}; });
     },
 
     getAllEntries: function (uid, force) {
@@ -259,9 +275,17 @@
       return db.collection('users').doc(uid).collection('entries')
         .where('playlistId', '==', playlistId).get()
         .then(function (snap) {
-          var batch = db.batch();
-          snap.docs.forEach(function (d) { batch.delete(d.ref); });
-          return batch.commit();
+          var chain = Promise.resolve();
+          for (var i = 0; i < snap.docs.length; i += 400) {
+            (function (chunk) {
+              chain = chain.then(function () {
+                var batch = db.batch();
+                chunk.forEach(function (d) { batch.delete(d.ref); });
+                return batch.commit();
+              });
+            })(snap.docs.slice(i, i + 400));
+          }
+          return chain;
         })
         .then(function () {
           return db.collection('users').doc(uid).collection('playlists').doc(playlistId).delete();
@@ -275,10 +299,25 @@
         });
     },
 
-    moveEntry: function (uid, entryId, newPlaylistId) {
+    moveEntry: function (uid, entryId, newPlaylistId, opts) {
       var map = { 'Completed Games': 'completed', 'Currently Playing': 'playing', 'Dropped Games': 'dropped', 'Wishlist': 'wishlist' };
       var user = db.collection('users').doc(uid);
       var entryRef = user.collection('entries').doc(entryId);
+      if (opts && opts.playlistName != null) {
+        var fastData = {
+          playlistId: newPlaylistId,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+        var fst = map[opts.playlistName];
+        if (fst) fastData.completionStatus = fst;
+        else if (opts.entryType !== 'game') {
+          fastData.completionStatus = opts.playlistName === 'Watchlist' ? 'wishlist' : null;
+        }
+        return entryRef.update(fastData).then(function (r) {
+          clearKey('pl-entries');
+          return r;
+        });
+      }
       return Promise.all([
         user.collection('playlists').doc(newPlaylistId).get(),
         entryRef.get()

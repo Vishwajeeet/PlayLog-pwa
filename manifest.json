@@ -1,10 +1,13 @@
 {
-  "name": "PlayLog",
-  "short_name": "PlayLog",
-  "description": "Your personal media diary",
+  "id": "/home.html",
+  "name": "Playlog",
+  "short_name": "Playlog",
+  "description": "Your personal media diary for movies, series, games, and books",
   "start_url": "/home.html",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
+  "categories": ["entertainment", "lifestyle"],
   "background_color": "#0d0d0d",
   "theme_color": "#0d0d0d",
   "icons": [
@@ -12,13 +15,25 @@
       "src": "/assets/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/assets/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

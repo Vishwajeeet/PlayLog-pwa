@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0d0d0d">
   <title>Entry — Playlog</title>
   <link rel="manifest" href="/manifest.json">
@@ -15,9 +15,10 @@
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/css/themes.css">
   <link rel="stylesheet" href="/css/animations.css">
+  <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/entry.css">
   <link rel="stylesheet" href="/css/timer.css">
-  <script>(function(){var t=localStorage.getItem('pl-visual-theme')||'library';document.documentElement.setAttribute('data-visual-theme',t);})()</script>
+  <script>(function () { var t = localStorage.getItem('pl-visual-theme') || 'library'; if (t === 'classic') t = 'glass'; document.documentElement.setAttribute('data-visual-theme', t); var m = localStorage.getItem('pl-theme') || 'dark'; if (m === 'system') m = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; document.documentElement.dataset.theme = m; })()</script>
 </head>
 
 <body>
@@ -49,7 +50,8 @@
         </div>
       </div>
       <section id="entry-timer-widget" class="timer-detail entry-timer-widget" aria-label="Game timer" hidden>
-        <button type="button" class="timer-detail-close" id="timer-detail-close" aria-label="Close game details">×</button>
+        <button type="button" class="timer-detail-close" id="timer-detail-close"
+          aria-label="Close game details">×</button>
         <div id="timer-detail-content"></div>
       </section>
 
@@ -89,11 +91,13 @@
         </div>
         <div>
           <label class="label" for="rewatch-rating" id="rewatch-rating-label">Rating (Optional)</label>
-          <input type="number" id="rewatch-rating" class="input-field" step="0.5" min="1" max="10" placeholder="e.g. 5" style="width:100%">
+          <input type="number" id="rewatch-rating" class="input-field" step="0.5" min="1" max="10" placeholder="e.g. 5"
+            style="width:100%">
         </div>
         <div>
           <label class="label" for="rewatch-notes">Notes &amp; Diary Thoughts</label>
-          <textarea id="rewatch-notes" class="input-field" rows="3" placeholder="e.g. 4K HDR rewatch with friends, incredible third act..." style="width:100%"></textarea>
+          <textarea id="rewatch-notes" class="input-field" rows="3"
+            placeholder="e.g. 4K HDR rewatch with friends, incredible third act..." style="width:100%"></textarea>
         </div>
       </div>
       <div class="modal-actions">
@@ -143,7 +147,7 @@
     }
     window.addEventListener('pageshow', function (e) { if (e.persisted) window.location.reload(); });
   </script>
-    <script>
+  <script>
     var brandBar = document.getElementById('brand-bar');
     if (brandBar) brandBar.addEventListener('click', function () {
       window.location.href = '/home.html';

@@ -94,12 +94,13 @@ window.AppBackup = {
       ov.remove();
       AppUtils.showToast('Restoring…', 60000);
       AppBackup.restore(uid, b, mode).then(function () {
-        localStorage.removeItem('pl-entries');
-        ['pl-avatar', 'pl-tab-pref', 'mb-layout'].forEach(function (k) { localStorage.removeItem(k); });
+        if (window.AppDB && AppDB.clearCache) AppDB.clearCache();
+        ['pl-entries', 'pl-books-data', 'pl-playlists', 'pl-covers', 'pl-avatar', 'pl-tab-pref', 'mb-layout'].forEach(function (k) { localStorage.removeItem(k); });
         var pf = (b.settings || []).filter(function (d) { return d.id === 'prefs'; })[0], pr = (pf && pf.data) || {};
         if (pr.books) localStorage.setItem('pl-books', '1'); else localStorage.removeItem('pl-books');
         if (/^(dark|light|system)$/.test(pr.theme || '')) localStorage.setItem('pl-theme', pr.theme);
         if (pr.accent) localStorage.setItem('pl-accent', pr.accent);
+        if (pr.visualTheme) localStorage.setItem('pl-visual-theme', pr.visualTheme === 'classic' ? 'glass' : pr.visualTheme);
         AppUtils.showToast('Restored ✓');
         setTimeout(function () { window.location.href = '/home.html'; }, 800);
       }).catch(function () { AppUtils.showToast('Restore failed. Wrong file?'); });

@@ -53,11 +53,19 @@ window.AppWrapped = {
     return { accent: '#f5d875', accentDim: 'rgba(212,175,55,0.35)', glow: 'rgba(212,175,55,0.2)', bg0: '#282116', bg1: '#111317', bg2: '#171426', aes: { bg: '#ca8a04', panel: '#1e1b17', ink: '#ffffff', text: '#f5f0e6', mute: '#d4af37' } };
   },
 
+  _imgCache: new Map(),
+
   loadImg: function (url) {
+    if (!url) return Promise.resolve(null);
+    var cache = AppWrapped._imgCache;
+    if (cache.has(url)) return Promise.resolve(cache.get(url));
     return new Promise(function (resolve) {
-      if (!url) return resolve(null);
       var im = new Image();
-      im.onload = function () { resolve(im); };
+      im.onload = function () {
+        if (cache.size >= 24) cache.delete(cache.keys().next().value);
+        cache.set(url, im);
+        resolve(im);
+      };
       im.onerror = function () { resolve(null); };
       if (/^data:image\//.test(url)) im.src = url;
       else {
@@ -96,6 +104,31 @@ window.AppWrapped = {
   drawCover: function (ctx, img, x, y, w, h) {
     var s = Math.max(w / img.width, h / img.height);
     ctx.drawImage(img, x + (w - img.width * s) / 2, y + (h - img.height * s) / 2, img.width * s, img.height * s);
+  },
+
+  extractAccent: function (img, fallbackHex) {
+    if (!img) return fallbackHex;
+    try {
+      var c = document.createElement('canvas');
+      c.width = 16; c.height = 16;
+      var g = c.getContext('2d');
+      g.drawImage(img, 0, 0, 16, 16);
+      var px = g.getImageData(0, 0, 16, 16).data;
+      var best = null, bestScore = -1;
+      for (var i = 0; i < px.length; i += 4) {
+        var r = px[i], gr = px[i + 1], b = px[i + 2];
+        var mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
+        var sat = mx ? (mx - mn) / mx : 0;
+        var lum = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
+        if (lum < 0.2 || lum > 0.88) continue;
+        var score = sat * (1 - Math.abs(lum - 0.55));
+        if (score > bestScore) { bestScore = score; best = [r, gr, b]; }
+      }
+      if (!best || bestScore < 0.18) return fallbackHex;
+      return '#' + best.map(function (v) { return ('0' + Math.min(240, Math.round(v * 1.08)).toString(16)).slice(-2); }).join('');
+    } catch (e) {
+      return fallbackHex;
+    }
   },
 
   trunc: function (ctx, text, maxWidth) {

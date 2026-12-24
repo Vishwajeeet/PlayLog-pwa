@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -14,9 +15,11 @@
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/css/themes.css">
   <link rel="stylesheet" href="/css/animations.css">
+  <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/timer.css">
-  <script>(function(){var t=localStorage.getItem('pl-visual-theme')||'library';document.documentElement.setAttribute('data-visual-theme',t);})()</script>
+  <script>(function () { var t = localStorage.getItem('pl-visual-theme') || 'library'; if (t === 'classic') t = 'glass'; document.documentElement.setAttribute('data-visual-theme', t); var m = localStorage.getItem('pl-theme') || 'dark'; if (m === 'system') m = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; document.documentElement.dataset.theme = m; })()</script>
 </head>
+
 <body class="timer-page">
   <div class="app-container">
     <main class="page">
@@ -24,21 +27,36 @@
       <header class="page-header">
         <button class="back-btn" id="timer-back" type="button" aria-label="Go back">←</button>
         <h1 class="page-title">Playtime Tracker</h1>
-        <div style="width:40px"></div>
+        <button type="button" class="icon-btn timer-wake-btn" id="timer-wake" title="Keep screen awake"
+          aria-label="Keep screen awake" aria-pressed="false" hidden>☀</button>
       </header>
-      <section class="timer-intro">
-        <p>Track sessions independently. Time is added to a game only when you mark it completed.</p>
-        <label class="timer-search-label" for="timer-search">Search your games</label>
-        <input id="timer-search" class="input-field" type="search" placeholder="Find a game…" autocomplete="off">
-      </section>
+
+      <section id="timer-hero" class="timer-hero" aria-label="Now playing"></section>
+
+      <div class="timer-controls-bar">
+        <label class="timer-search-label" for="timer-search">Find a game</label>
+        <input id="timer-search" class="input-field" type="search" placeholder="Search your games or add from IGDB…"
+          autocomplete="off">
+        <div class="timer-filter-pills" id="timer-filter-pills" role="group" aria-label="Game list filter">
+          <button type="button" class="chip selected" data-tf="active">Playing</button>
+          <button type="button" class="chip" data-tf="tracked">Tracked</button>
+          <button type="button" class="chip" data-tf="all">All backlog</button>
+        </div>
+      </div>
+
       <div class="timer-layout">
         <section class="timer-list-wrap" aria-label="Games">
           <div id="timer-list" class="timer-list"></div>
           <div id="timer-empty" class="timer-empty" hidden></div>
           <div id="timer-igdb" class="timer-igdb" hidden></div>
         </section>
-        <section id="timer-detail" class="timer-detail" aria-label="Game timer">
-          <button type="button" class="timer-detail-close" id="timer-detail-close" aria-label="Close game details">×</button>
+
+        <div id="timer-backdrop" class="timer-backdrop" hidden></div>
+        <section id="timer-detail" class="timer-detail" aria-label="Game timer details" role="dialog"
+          aria-modal="false">
+          <div class="timer-sheet-handle" aria-hidden="true"></div>
+          <button type="button" class="timer-detail-close" id="timer-detail-close"
+            aria-label="Close game details">×</button>
           <div id="timer-detail-content"></div>
         </section>
       </div>
@@ -61,4 +79,5 @@
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
   </script>
 </body>
+
 </html>
