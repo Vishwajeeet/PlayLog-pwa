@@ -36,6 +36,8 @@ window.AppIGDB = {
         if (!data) throw new Error('IGDB game was not found.');
         return {
           genres: data.genres || [],
+          companies: data.companies || [],
+          developer: data.developer || null,
           playtime: 0,
           description: ''
         };
@@ -66,6 +68,7 @@ window.AppIGDB = {
         if (!match) return null;
 
         var genres = match.genres || [];
+        var companies = Array.isArray(match.companies) ? match.companies : [];
         var metadata = {
             title: match.title,
             igdbId: match.igdbId,
@@ -73,6 +76,8 @@ window.AppIGDB = {
             releaseYear: parseInt(match.releaseYear, 10) || null,
             genres: genres,
             category: genres[0] || null,
+            companies: companies,
+            developer: match.developer || companies[0] || null,
             igdbPending: false,
             rawgPending: false
         };

@@ -152,10 +152,9 @@ AppAuth.requireAuth(function (user) {
       });
     }
 
-    // Lightbox Poster Zoom + Shared-Element Transition + Magnetic Color Wash
+    // Lightbox Poster Zoom + Magnetic Color Wash
     var posterImg = document.querySelector('.detail-poster');
     if (posterImg && window.PlaylogTrialUX) {
-      PlaylogTrialUX.consumeEntryTransition(posterImg, entryId);
       PlaylogTrialUX.applyEntryWash(posterImg);
     }
     if (posterImg && posterUrl) {

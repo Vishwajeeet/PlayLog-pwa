@@ -1,38 +1,7 @@
 /* ============================================================================
-   Playlog Trial UI/UX Pack (Ideas #2, #4, #5, #6, #10, #11, #13, #15, #18, #19, #20)
+   Playlog Trial UI/UX Pack (Ideas #5, #6, #10, #11, #13, #15, #18, #19, #20)
    Isolated in one file so every trial stays fast, clean & easy to keep/drop.
    ============================================================================ */
-
-/* --- #4: Shared-Element Cross-Document View Transitions --- */
-@view-transition {
-  navigation: auto;
-}
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 0.24s;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-::view-transition-group(hero-poster),
-::view-transition-group(hero-playlist) {
-  animation-duration: 0.34s;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-::view-transition-old(hero-poster),
-::view-transition-new(hero-poster),
-::view-transition-old(hero-playlist),
-::view-transition-new(hero-playlist) {
-  mix-blend-mode: normal;
-  border-radius: 16px;
-}
-.vt-hero-poster {
-  view-transition-name: hero-poster;
-}
-.vt-hero-playlist {
-  view-transition-name: hero-playlist;
-}
-@media (prefers-reduced-motion: reduce) {
-  @view-transition { navigation: none; }
-}
 
 /* --- #20: Crisp Skeleton-to-Content Poster Bloom (zero observer overhead) --- */
 .poster-bloom {

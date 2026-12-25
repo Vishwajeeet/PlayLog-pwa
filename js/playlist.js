@@ -103,9 +103,6 @@ AppAuth.requireAuth(function (user) {
         updateEntryCount();
 
         plRefresh();
-        if (window.PlaylogTrialUX) {
-          PlaylogTrialUX.consumePlaylistTransition(document.getElementById('playlist-title'), new URLSearchParams(location.search).get('id'));
-        }
 
         if (!filterListenersBound) {
           setupFilterListeners();
@@ -349,9 +346,6 @@ AppAuth.requireAuth(function (user) {
         e.stopPropagation();
         longPressed = false;
         return;
-      }
-      if (window.PlaylogTrialUX) {
-        PlaylogTrialUX.prepEntryTransition(card.querySelector('.poster-img'), entry.id);
       }
       window.location.href = '/entry.html?id=' + entry.id;
     });

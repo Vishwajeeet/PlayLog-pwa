@@ -146,6 +146,52 @@
           </div>
         </div>
       </section>
+
+      <section id="export-cards-section" class="st-export-grid" hidden>
+        <div class="st-wrapped-card st-mini-studio" id="tierlist-card">
+          <div class="st-wrapped-head">
+            <div class="st-wrapped-title-wrap">
+              <h3>Tier List Card</h3>
+              <span id="tier-period-badge" class="st-period-badge">All Time</span>
+            </div>
+            <p class="st-wrapped-sub">Top 5 per tier (S–D), ranked by length. Series merge into one entry.</p>
+          </div>
+          <div class="st-mini-actions">
+            <button class="btn st-btn-gen" id="btn-gen-tier" type="button">Generate Tier List</button>
+            <div class="st-studio-export" id="tier-export-row" hidden>
+              <button class="btn btn-ghost" id="btn-dl-tier" type="button">⬇ Save PNG</button>
+              <button class="btn btn-ghost" id="btn-share-tier" type="button">↗ Share</button>
+            </div>
+          </div>
+          <p id="tier-msg" class="st-studio-msg" style="display:none"></p>
+          <div id="tier-preview" class="st-mini-preview" hidden>
+            <div id="tier-canvas-wrap" class="st-canvas-frame st-canvas-wide"></div>
+            <span class="st-zoom-hint">Tap card to enlarge</span>
+          </div>
+        </div>
+
+        <div class="st-wrapped-card st-mini-studio" id="receipt-card">
+          <div class="st-wrapped-head">
+            <div class="st-wrapped-title-wrap">
+              <h3>Pocket Index Card</h3>
+              <span id="receipt-period-badge" class="st-period-badge">All Time</span>
+            </div>
+            <p class="st-wrapped-sub">Monochrome thermal receipt &amp; library card for your archive.</p>
+          </div>
+          <div class="st-mini-actions">
+            <button class="btn st-btn-gen" id="btn-gen-receipt" type="button">Print Index Card</button>
+            <div class="st-studio-export" id="receipt-export-row" hidden>
+              <button class="btn btn-ghost" id="btn-dl-receipt" type="button">⬇ Save PNG</button>
+              <button class="btn btn-ghost" id="btn-share-receipt" type="button">↗ Share</button>
+            </div>
+          </div>
+          <p id="receipt-msg" class="st-studio-msg" style="display:none"></p>
+          <div id="receipt-preview" class="st-mini-preview" hidden>
+            <div id="receipt-canvas-wrap" class="st-canvas-frame"></div>
+            <span class="st-zoom-hint">Tap card to enlarge</span>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 

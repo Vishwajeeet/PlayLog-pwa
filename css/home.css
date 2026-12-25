@@ -151,7 +151,7 @@ html:is([data-visual-theme="classic"], [data-visual-theme="glass"]) .recent-item
 
 .type-pills{max-width:360px;margin-left:auto;margin-right:auto}
 
-.fab.fab{background:linear-gradient(145deg,rgba(255,255,255,.3),rgba(201,168,76,.28))!important;color:#fff;border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(14px)!important;-webkit-backdrop-filter:blur(14px)!important;box-shadow:0 8px 28px rgba(0,0,0,.45),inset 0 1px 1px rgba(255,255,255,.5);text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.fab.fab{background:linear-gradient(145deg,rgba(255,255,255,.26),rgba(201,168,76,.24))!important;color:#fff;border:1px solid rgba(255,255,255,.32);backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;box-shadow:0 8px 24px rgba(0,0,0,.42),inset 0 1px 1px rgba(255,255,255,.45);text-shadow:0 1px 4px rgba(0,0,0,.5)}
 
 .badge-tr.badge-rating-big{background:linear-gradient(145deg,rgba(255,255,255,.34),rgba(255,255,255,.08) 55%,rgba(255,255,255,.2))!important;border:1px solid rgba(255,255,255,.4);box-shadow:0 4px 14px rgba(0,0,0,.35),inset 0 1px 1px rgba(255,255,255,.55),inset 0 -1px 2px rgba(255,255,255,.12);text-shadow:0 1px 4px rgba(0,0,0,.6);color:#fff!important}
 .recent-row{scroll-padding-left:12px;scroll-padding-right:12px}

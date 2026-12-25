@@ -109,26 +109,42 @@ window.AppBackup = {
   },
 
   remind: function (uid) {
-    var D = 864e5, now = Date.now(), last = +localStorage.getItem('pl-last-backup') || 0;
-    var seen = +localStorage.getItem('pl-backup-seen') || 0;
-    if (!seen) { seen = now; localStorage.setItem('pl-backup-seen', String(now)); }
-    if (now < (+localStorage.getItem('pl-backup-snooze') || 0) || now - Math.max(last, seen) < 30 * D) return;
+    var D = 864e5, now = Date.now(), last = 0, seen = 0, snooze = 0;
+    try {
+      last = +localStorage.getItem('pl-last-backup') || 0;
+      seen = +localStorage.getItem('pl-backup-seen') || 0;
+      snooze = +localStorage.getItem('pl-backup-snooze') || 0;
+      if (!seen) { seen = now; localStorage.setItem('pl-backup-seen', String(now)); }
+    } catch (e) { if (!seen) seen = now; }
+    if (now < snooze || now - Math.max(last, seen) < 30 * D) return;
     var getPrefs = (window.AppDB && AppDB.getPrefs)
       ? AppDB.getPrefs(uid)
       : db.collection('users').doc(uid).collection('settings').doc('prefs').get().then(function (d) { return d.exists ? d.data() : {}; });
     getPrefs.then(function (pdata) {
+      var now2 = Date.now();
       var lb = Math.max(last, pdata && +pdata.lastBackup || 0);
-      if (lb) localStorage.setItem('pl-last-backup', String(lb));
-      if (now - Math.max(lb, seen) < 30 * D || document.querySelector('.wn-overlay')) return;
+      var sn = Math.max(snooze, pdata && +pdata.backupSnoozeUntil || 0);
+      try {
+        if (lb) localStorage.setItem('pl-last-backup', String(lb));
+        if (sn) localStorage.setItem('pl-backup-snooze', String(sn));
+      } catch (e) {}
+      if (now2 < sn || now2 - Math.max(lb, seen) < 30 * D || document.querySelector('.wn-overlay') || document.getElementById('bk-no')) return;
       var bar = document.createElement('div');
       bar.className = 'undo-bar';
       bar.innerHTML = '<span>Time for a backup?</span><button type="button" id="bk-now">Back up</button><button type="button" id="bk-no" aria-label="Dismiss" style="background:none;color:inherit;padding:7px 8px">✕</button>';
       document.body.appendChild(bar);
-      bar.querySelector('#bk-no').onclick = function () { localStorage.setItem('pl-backup-snooze', String(Date.now() + 7 * D)); bar.remove(); };
+      bar.querySelector('#bk-no').onclick = function () {
+        var until = Date.now() + 7 * D;
+        try { localStorage.setItem('pl-backup-snooze', String(until)); } catch (e) {}
+        if (window.AppDB && AppDB.savePrefs) AppDB.savePrefs(uid, { backupSnoozeUntil: until }).catch(function () {});
+        else db.collection('users').doc(uid).collection('settings').doc('prefs').set({ backupSnoozeUntil: until }, { merge: true }).catch(function () {});
+        bar.remove();
+      };
       bar.querySelector('#bk-now').onclick = function () {
         AppBackup.download(uid).then(function () {
-          if (window.AppDB && AppDB.savePrefs) AppDB.savePrefs(uid, { lastBackup: Date.now() });
-          else db.collection('users').doc(uid).collection('settings').doc('prefs').set({ lastBackup: Date.now() }, { merge: true });
+          if (window.AppDB && AppDB.savePrefs) AppDB.savePrefs(uid, { lastBackup: Date.now(), backupSnoozeUntil: 0 });
+          else db.collection('users').doc(uid).collection('settings').doc('prefs').set({ lastBackup: Date.now(), backupSnoozeUntil: 0 }, { merge: true });
+          try { localStorage.removeItem('pl-backup-snooze'); } catch (e) {}
           bar.remove(); AppUtils.showToast('Backup downloaded ✓');
         }).catch(function () { AppUtils.showToast('Backup failed.'); });
       };

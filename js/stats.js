@@ -10,11 +10,28 @@
   var CARD_STYLE = 'minimal';
   var CARD_TONE = 'dark';
   var BOOKS_ON = localStorage.getItem('pl-books') === '1';
+  var ACTIVE_UID = null;
+  var ACTIVE_USER_NAME = '';
   var currentCanvas = null;
   var currentFilename = 'playlog-wrapped.png';
+  var tierCanvas = null;
+  var tierFilename = 'playlog-tierlist.png';
+  var receiptCanvas = null;
+  var receiptFilename = 'playlog-index-card.png';
   var GEN_SEQ = 0;
+  var TIER_SEQ = 0;
+  var RECEIPT_SEQ = 0;
+  var FRAN_SEQ = 0;
   var DRILL_MAP = {};
   var DRILL_SEQ = 0;
+  var YEAR_HOVER_MAP = {};
+  var FRAN_META = {};
+  var FRAN_CACHE_KEY = 'pl-franchise-totals-v2';
+  var FRAN_TTL = 14 * 86400000;
+  var FRAN_CACHE = (function () {
+    try { return JSON.parse(localStorage.getItem(FRAN_CACHE_KEY) || '{}') || {}; }
+    catch (e) { return {}; }
+  })();
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return AppUtils.esc(s); };
@@ -22,9 +39,9 @@
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var EMOJIS = { 1: '😭', 2: '🙁', 3: '😐', 4: '😊', 5: '🤩' };
 
-  function regDrill(title, items) {
+  function regDrill(title, items, missing) {
     var key = 'd' + (++DRILL_SEQ);
-    DRILL_MAP[key] = { title: title, items: items };
+    DRILL_MAP[key] = { title: title, items: items, missing: missing || [] };
     return key;
   }
 
@@ -180,6 +197,505 @@
     return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return a.decade - b.decade; });
   }
 
+  // ===== Helpers for Franchises & Series Deduplication =====
+  function normalizeFranchiseStem(title) {
+    var t = String(title || '').trim();
+    if (!t) return '';
+    t = t.replace(/\s*[:\-–—]\s+.+$/, '')
+      .replace(/\s+(part|chapter|vol\.?|volume|book|season|ep\.?|episode)\s+([ivx]+|\d+).*$/i, '')
+      .replace(/\s+\b(ii|iii|iv|vi|vii|viii|ix|x)\b$/i, '')
+      .replace(/\s+\d+$/, '')
+      .replace(/\s+(remake|remastered|definitive|goty|edition|director'?s cut|special).*$/i, '')
+      .trim();
+    var clean = t.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    if (clean.length < 5) return '';
+    if (/^(the|star|dark|dead|lost|last|love|life|good|bad|big|new|old|one|two|black|white|red|blue)$/.test(clean)) return '';
+    return t;
+  }
+
+  function formatLen(val, kind) {
+    if (!val || val <= 0) return '—';
+    if (kind === 'games') return (Math.round(val * 10) / 10) + 'h';
+    if (kind === 'books') return Math.round(val) + 'p';
+    return fmtH(val);
+  }
+
+  function deduplicateMedia(items) {
+    var out = [];
+    var seriesMap = {};
+    items.forEach(function (e) {
+      if (e.type !== 'series') {
+        out.push(Object.assign({}, e, { _len: mediaMins(e), _seasons: 0 }));
+        return;
+      }
+      var stem = String(e.title || '').replace(/\s*[:\-–—]\s*season\s*\d+.*$/i, '').trim();
+      var key = e.tmdbId ? ('t:' + e.tmdbId) : ('n:' + stem.toLowerCase().replace(/[^a-z0-9]/g, ''));
+      var r = Number(e.rating) || 0;
+      var mins = mediaMins(e);
+      if (!seriesMap[key]) {
+        seriesMap[key] = Object.assign({}, e, {
+          title: stem || e.title,
+          rating: r || null,
+          _len: mins,
+          _seasons: 1,
+          _bestR: r
+        });
+        out.push(seriesMap[key]);
+      } else {
+        var cur = seriesMap[key];
+        cur._len += mins;
+        cur._seasons++;
+        if (r > cur._bestR) {
+          cur._bestR = r;
+          cur.rating = r;
+          if (e.poster) cur.poster = e.poster;
+        } else if (!cur.poster && e.poster) {
+          cur.poster = e.poster;
+        }
+      }
+    });
+    return out;
+  }
+
+  function saveFranCache() {
+    try {
+      var keys = Object.keys(FRAN_CACHE);
+      if (keys.length > 200) {
+        keys.slice(0, keys.length - 160).forEach(function (k) { delete FRAN_CACHE[k]; });
+      }
+      localStorage.setItem(FRAN_CACHE_KEY, JSON.stringify(FRAN_CACHE));
+    } catch (e) {}
+  }
+
+  function getCachedFran(cacheKey) {
+    var rec = FRAN_CACHE[cacheKey];
+    if (!rec || !rec.t || Date.now() - rec.t > FRAN_TTL) return null;
+    return rec;
+  }
+
+  // ===== #2 Compact Release-Year Scratch Map (heated years only, hover shows titles) =====
+  function renderYearScratchMap(items, inGrid) {
+    var map = {};
+    var validCount = 0;
+    items.forEach(function (e) {
+      var y = Number(e.releaseYear || e.publishYear || e.firstPublishYear || 0);
+      if (y < 1900 || y > 2030) return;
+      validCount++;
+      if (!map[y]) map[y] = [];
+      map[y].push(e);
+    });
+    if (!validCount) return '';
+    var litYears = Object.keys(map).map(Number).sort(function (a, b) { return a - b; });
+    YEAR_HOVER_MAP = {};
+    var chips = litYears.map(function (yr) {
+      var arr = map[yr];
+      var lvl = arr.length >= 4 ? 4 : arr.length;
+      var dk = regDrill('Released in ' + yr, arr);
+      YEAR_HOVER_MAP[yr] = {
+        yr: yr,
+        count: arr.length,
+        titles: arr.map(function (it) { return it.title; })
+      };
+      return '<button type="button" class="st-yr-sm is-lit lvl-' + lvl + '" data-yr="' + yr + '" data-drill="' + dk + '">' +
+        yr + (arr.length > 1 ? ' <small>×' + arr.length + '</small>' : '') +
+      '</button>';
+    }).join('');
+    return '<div class="st-card"' + (inGrid ? '' : ' style="margin-bottom:16px"') + '>' +
+      '<div class="st-card-head"><h3 class="st-card-title">Release Years</h3><span class="st-card-pill">' + litYears.length + ' year' + (litYears.length === 1 ? '' : 's') + ' · ' + litYears[0] + (litYears.length > 1 ? '–' + litYears[litYears.length - 1] : '') + '</span></div>' +
+      '<div class="st-yearmap-compact">' + chips + '</div>' +
+      '<div class="st-yr-hover" id="yr-hover-bar">Hover any year to see titles.</div>' +
+    '</div>';
+  }
+
+  function normMatchKey(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  function computeMissingTitles(ownedItems, allTitles, isSeries, kind) {
+    if (!Array.isArray(allTitles) || !allTitles.length) return [];
+    if (isSeries) {
+      var haveSeasons = {};
+      ownedItems.forEach(function (it) {
+        if (it.season) haveSeasons[Number(it.season)] = 1;
+      });
+      return allTitles.filter(function (t) {
+        return t.season && !haveSeasons[Number(t.season)];
+      });
+    }
+    var haveIds = {};
+    var haveNames = {};
+    ownedItems.forEach(function (it) {
+      if (kind === 'games' && it.igdbId) haveIds[String(it.igdbId)] = 1;
+      if (kind === 'media' && it.tmdbId) haveIds[String(it.tmdbId)] = 1;
+      haveNames[normMatchKey(it.title)] = 1;
+    });
+    return allTitles.filter(function (t) {
+      if (t.id != null && haveIds[String(t.id)]) return false;
+      if (haveNames[normMatchKey(t.name)]) return false;
+      return true;
+    });
+  }
+
+  // ===== #14 Franchise & Series Progress (real collection totals via TMDB / IGDB) =====
+  function renderFranchiseBars(kind) {
+    FRAN_META = {};
+    var groups = {};
+    function add(key, label, item, isDone, isWish) {
+      if (!groups[key]) groups[key] = { key: key, name: label, done: 0, wish: 0, total: 0, items: [] };
+      groups[key].total++;
+      if (isDone) groups[key].done++;
+      if (isWish) groups[key].wish++;
+      groups[key].items.push(item);
+    }
+
+    if (kind === 'books') {
+      ALL_BOOKS.forEach(function (b) {
+        if (!b.seriesName) return;
+        var label = String(b.seriesName).trim();
+        add(label.toLowerCase(), label, Object.assign({ _isBook: true }, b), b.bookStatus === 'read', b.bookStatus === 'want');
+      });
+    } else if (kind === 'games') {
+      ALL_ENTRIES.forEach(function (e) {
+        if (e.type !== 'game') return;
+        var stem = e.collection || normalizeFranchiseStem(e.title);
+        if (!stem) return;
+        add('g:' + stem.toLowerCase(), stem, e, e.completionStatus === 'completed', e.completionStatus === 'wishlist');
+      });
+    } else {
+      ALL_ENTRIES.forEach(function (e) {
+        if (e.type !== 'movie' && e.type !== 'series') return;
+        var label = e.collection || '';
+        var key = '';
+        if (label) {
+          key = 'mc:' + label.toLowerCase();
+        } else if (e.type === 'series') {
+          var sStem = String(e.title || '').replace(/\s*[:\-–—]\s*season\s*\d+.*$/i, '').trim();
+          key = e.tmdbId ? ('tv:' + e.tmdbId) : ('tvn:' + sStem.toLowerCase());
+          label = sStem || e.title;
+        } else {
+          var mStem = normalizeFranchiseStem(e.title);
+          if (!mStem) return;
+          key = 'mc:' + mStem.toLowerCase();
+          label = mStem;
+        }
+        add(key, label, e, e.completionStatus !== 'wishlist', e.completionStatus === 'wishlist');
+      });
+    }
+
+    var rows = Object.keys(groups).map(function (k) { return groups[k]; })
+      .filter(function (g) { return kind === 'books' ? g.total >= 1 : g.total >= 2; })
+      .sort(function (a, b) { return b.total - a.total || b.done - a.done; })
+      .slice(0, 8);
+    if (!rows.length) return '';
+
+    var title = kind === 'books' ? 'Series Progress' : 'Franchise & Series Progress';
+    var hasAsync = kind !== 'books';
+    return '<div class="st-card" style="margin-bottom:16px">' +
+      '<div class="st-card-head"><h3 class="st-card-title">📚 ' + title + '</h3><span class="st-card-pill">' + rows.length + ' tracked</span></div>' +
+      '<div class="st-bars">' + rows.map(function (g) {
+        var dk = regDrill(g.name, g.items);
+        var label = '';
+        var pctDone = 0;
+        var pctWish = 0;
+
+        if (!hasAsync) {
+          pctDone = Math.round((g.done / Math.max(1, g.total)) * 100);
+          pctWish = Math.round((g.wish / Math.max(1, g.total)) * 100);
+          label = g.done + '/' + g.total + ' read';
+        } else {
+          var sample = g.items.filter(function (it) { return kind === 'games' ? !!it.igdbId : !!it.tmdbId; })[0];
+          var isSeries = g.items.every(function (it) { return it.type === 'series'; });
+          var colId = (g.items.filter(function (it) { return !!it.collectionId; })[0] || {}).collectionId || null;
+          var cacheKey = kind === 'games'
+            ? (sample ? 'igdb:' + sample.igdbId : '')
+            : isSeries
+              ? (sample ? 'tmdb_tv:' + sample.tmdbId : '')
+              : (colId ? 'tmdb_col:' + colId : (sample ? 'tmdb_mv:' + sample.tmdbId : ''));
+          var cached = cacheKey ? getCachedFran(cacheKey) : null;
+          var missing = [];
+          if (cached && cached.total > 0) {
+            missing = computeMissingTitles(g.items, cached.titles, isSeries, kind);
+            var denom = Math.max(cached.total, g.done);
+            pctDone = Math.round((g.done / denom) * 100);
+            pctWish = Math.round((Math.min(g.wish, denom - g.done) / denom) * 100);
+            label = g.done + '/' + denom + (missing.length ? ' · ' + missing.length + ' left' : '') + (g.wish ? ' · ' + g.wish + ' wl' : '');
+            if (DRILL_MAP[dk]) DRILL_MAP[dk].missing = missing;
+          } else {
+            label = g.done + ' logged' + (cacheKey && !(cached && cached.none) ? ' · …' : '');
+            if (cacheKey && !(cached && cached.none)) {
+              FRAN_META[g.key] = {
+                cacheKey: cacheKey,
+                kind: kind,
+                isSeries: isSeries,
+                tmdbId: sample ? sample.tmdbId : null,
+                collectionId: colId,
+                igdbId: sample ? sample.igdbId : null,
+                done: g.done,
+                wish: g.wish,
+                items: g.items,
+                drillKey: dk
+              };
+            }
+          }
+        }
+        return '<button type="button" class="st-company-row" data-drill="' + dk + '" data-fran-key="' + esc(g.key) + '">' +
+          '<div class="st-company-top"><b>' + esc(g.name) + '</b><span class="st-fran-lbl">' + esc(label) + '</span></div>' +
+          '<div class="st-company-bar"><i class="st-fran-done" style="width:' + pctDone + '%;background:var(--vz,var(--accent))"></i>' + (pctWish ? '<i class="st-fran-wish" style="width:' + pctWish + '%;background:#6366f1;opacity:.65"></i>' : '') + '</div>' +
+        '</button>';
+      }).join('') + '</div>' +
+      (hasAsync ? '<p id="fran-sync-msg" class="st-hint" style="display:none"></p>' : '') +
+    '</div>';
+  }
+
+  function hydrateFranchiseTotals() {
+    var keys = Object.keys(FRAN_META);
+    if (!keys.length) return;
+    var seq = ++FRAN_SEQ;
+    var blockedIgdb = false;
+    var next = 0;
+
+    function findFranRow(rowKey) {
+      var rows = document.querySelectorAll('[data-fran-key]');
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].dataset.franKey === rowKey) return rows[i];
+      }
+      return null;
+    }
+
+    function applyRow(rowKey, total, titles) {
+      var meta = FRAN_META[rowKey];
+      var row = findFranRow(rowKey);
+      if (!meta || !row || !total || total <= 0) return;
+      var missing = computeMissingTitles(meta.items, titles, meta.isSeries, meta.kind);
+      if (meta.drillKey && DRILL_MAP[meta.drillKey]) DRILL_MAP[meta.drillKey].missing = missing;
+      var denom = Math.max(total, meta.done);
+      var pctDone = Math.round((meta.done / denom) * 100);
+      var pctWish = Math.round((Math.min(meta.wish, denom - meta.done) / denom) * 100);
+      var lbl = row.querySelector('.st-fran-lbl');
+      if (lbl) lbl.textContent = meta.done + '/' + denom + (missing.length ? ' · ' + missing.length + ' left' : '') + (meta.wish ? ' · ' + meta.wish + ' wl' : '');
+      var doneBar = row.querySelector('.st-fran-done');
+      if (doneBar) doneBar.style.width = pctDone + '%';
+      var barWrap = row.querySelector('.st-company-bar');
+      if (barWrap && pctWish > 0) {
+        var wb = barWrap.querySelector('.st-fran-wish');
+        if (!wb) {
+          wb = document.createElement('i');
+          wb.className = 'st-fran-wish';
+          wb.style.background = '#6366f1';
+          wb.style.opacity = '0.65';
+          barWrap.appendChild(wb);
+        }
+        wb.style.width = pctWish + '%';
+      }
+    }
+
+    function clearEllipsis(rowKey, meta) {
+      var row = findFranRow(rowKey);
+      if (!row || !meta) return;
+      var lbl = row.querySelector('.st-fran-lbl');
+      if (lbl) lbl.textContent = meta.done + ' logged' + (meta.wish ? ' · ' + meta.wish + ' wl' : '');
+    }
+
+    function fetchOne(meta) {
+      if (meta.kind === 'games') {
+        if (blockedIgdb) return Promise.resolve({ blocked: true });
+        return fetch('/api/igdb?franchise=' + encodeURIComponent(String(meta.igdbId)))
+          .then(function (r) {
+            if (r.status === 404) { blockedIgdb = true; return { blocked: true }; }
+            if (!r.ok) return null;
+            return r.json();
+          })
+          .then(function (d) {
+            if (d && d.blocked) return d;
+            if (d && d.total > 0) return { total: d.total, titles: Array.isArray(d.titles) ? d.titles : [] };
+            return { none: true };
+          });
+      }
+      var tmdbKey = APP_CONFIG && APP_CONFIG.tmdb && APP_CONFIG.tmdb.key;
+      if (!tmdbKey) return Promise.resolve(null);
+      if (meta.isSeries) {
+        return fetch('https://api.themoviedb.org/3/tv/' + encodeURIComponent(String(meta.tmdbId)) + '?api_key=' + tmdbKey)
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) {
+            if (!d) return null;
+            var seasons = Array.isArray(d.seasons) ? d.seasons.filter(function (s) { return s.season_number > 0; }) : [];
+            var titles = seasons.map(function (s) {
+              return { season: s.season_number, name: s.name || ('Season ' + s.season_number), year: s.air_date ? s.air_date.slice(0, 4) : '' };
+            });
+            var cnt = titles.length || (Number(d.number_of_seasons) || 0);
+            return cnt > 0 ? { total: cnt, titles: titles } : { none: true };
+          });
+      }
+      var colPromise = meta.collectionId
+        ? Promise.resolve(meta.collectionId)
+        : fetch('https://api.themoviedb.org/3/movie/' + encodeURIComponent(String(meta.tmdbId)) + '?api_key=' + tmdbKey)
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) { return d && d.belongs_to_collection && d.belongs_to_collection.id ? d.belongs_to_collection.id : null; });
+      return colPromise.then(function (colId) {
+        if (!colId) return { none: true };
+        return fetch('https://api.themoviedb.org/3/collection/' + encodeURIComponent(String(colId)) + '?api_key=' + tmdbKey)
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (c) {
+            var parts = c && Array.isArray(c.parts) ? c.parts.slice().sort(function (a, b) {
+              return String(a.release_date || '9999').localeCompare(String(b.release_date || '9999'));
+            }) : [];
+            var titles = parts.map(function (p) {
+              return { id: p.id, name: p.title || p.name || '', year: p.release_date ? p.release_date.slice(0, 4) : '' };
+            }).filter(function (x) { return !!x.name; });
+            return titles.length > 0 ? { total: titles.length, titles: titles } : { none: true };
+          });
+      });
+    }
+
+    function worker() {
+      if (seq !== FRAN_SEQ || next >= keys.length) return Promise.resolve();
+      var rk = keys[next++];
+      var meta = FRAN_META[rk];
+      return fetchOne(meta).then(function (res) {
+        if (seq !== FRAN_SEQ) return;
+        if (res && res.blocked) {
+          clearEllipsis(rk, meta);
+          var msg = $('fran-sync-msg');
+          if (msg) {
+            msg.style.display = 'block';
+            msg.textContent = 'Real game collection totals load on your live Vercel app.';
+          }
+          return;
+        }
+        if (res && res.total > 0) {
+          FRAN_CACHE[meta.cacheKey] = { total: res.total, titles: res.titles || [], t: Date.now() };
+          applyRow(rk, res.total, res.titles || []);
+        } else if (res && res.none) {
+          FRAN_CACHE[meta.cacheKey] = { total: 0, none: true, t: Date.now() };
+          clearEllipsis(rk, meta);
+        } else {
+          clearEllipsis(rk, meta);
+        }
+      }).catch(function () {
+        if (seq === FRAN_SEQ) clearEllipsis(rk, meta);
+      }).then(worker);
+    }
+
+    var pool = [];
+    for (var i = 0; i < Math.min(2, keys.length); i++) pool.push(worker());
+    Promise.all(pool).then(function () {
+      if (seq === FRAN_SEQ) saveFranCache();
+    });
+  }
+
+  // ===== #21 Game Company / Studio Tracker (Games tab ONLY, completed + wishlist > 1) =====
+  function renderGameCompanies(inGrid) {
+    var allGames = ALL_ENTRIES.filter(function (e) { return e.type === 'game'; });
+    var missing = allGames.filter(function (e) {
+      return e.igdbId && (!Array.isArray(e.companies) || !e.companies.length);
+    });
+    var eligible = allGames.filter(function (e) {
+      return e.completionStatus === 'completed' || e.completionStatus === 'wishlist';
+    });
+    var map = {};
+    eligible.forEach(function (e) {
+      var list = (Array.isArray(e.companies) && e.companies.length)
+        ? e.companies
+        : (e.developer ? [e.developer] : []);
+      var seen = {};
+      list.forEach(function (raw) {
+        var name = String(raw || '').trim();
+        var k = name.toLowerCase();
+        if (!name || seen[k]) return;
+        seen[k] = 1;
+        if (!map[k]) map[k] = { name: name, completed: 0, wishlist: 0, items: [] };
+        if (e.completionStatus === 'completed') map[k].completed++;
+        else map[k].wishlist++;
+        map[k].items.push(e);
+      });
+    });
+
+    var rows = Object.keys(map).map(function (k) { return map[k]; })
+      .filter(function (r) { return (r.completed + r.wishlist) >= 2; })
+      .sort(function (a, b) { return (b.completed + b.wishlist) - (a.completed + a.wishlist) || b.completed - a.completed; });
+
+    if (!rows.length && !missing.length) return '';
+
+    var syncBtn = missing.length
+      ? '<button type="button" class="st-sync-btn" id="btn-sync-studios">' + (rows.length ? '↻ Sync ' + missing.length : 'Load studio data (' + missing.length + ')') + '</button>'
+      : '';
+
+    var body = rows.length
+      ? '<div class="st-bars">' + rows.map(function (r) {
+          var total = r.completed + r.wishlist;
+          var pDone = Math.round((r.completed / total) * 100);
+          var pWish = 100 - pDone;
+          var meta = [
+            r.completed ? r.completed + ' completed' : '',
+            r.wishlist ? r.wishlist + ' wishlist' : ''
+          ].filter(Boolean).join(' · ');
+          var dk = regDrill(r.name + ' (' + total + ')', r.items);
+          return '<button type="button" class="st-company-row" data-drill="' + dk + '">' +
+            '<div class="st-company-top"><b>' + esc(r.name) + '</b><span>' + esc(meta) + '</span></div>' +
+            '<div class="st-company-bar"><i style="width:' + pDone + '%;background:var(--vz,var(--accent))"></i>' + (r.wishlist ? '<i style="width:' + pWish + '%;background:#6366f1;opacity:.7"></i>' : '') + '</div>' +
+          '</button>';
+        }).join('') + '</div>'
+      : '<p class="text-sm text-muted" style="margin:0">Fetch developer &amp; publisher info from IGDB to group studios with 2+ completed or wishlisted games (cached once to your library).</p>';
+
+    return '<div class="st-card"' + (inGrid ? '' : ' style="margin-bottom:16px"') + '>' +
+      '<div class="st-card-head"><h3 class="st-card-title">🏢 Studios &amp; Companies</h3>' + syncBtn + '</div>' +
+      body +
+      '<p id="studio-sync-msg" class="st-hint" style="display:none"></p>' +
+    '</div>';
+  }
+
+  function syncGameStudios(btn, msgEl) {
+    if (!ACTIVE_UID) return;
+    var targets = ALL_ENTRIES.filter(function (e) {
+      return e.type === 'game' && e.igdbId && (!Array.isArray(e.companies) || !e.companies.length);
+    });
+    if (!targets.length) return;
+    btn.disabled = true;
+    msgEl.style.display = 'block';
+    msgEl.textContent = 'Checking 0/' + targets.length + ' games…';
+
+    var next = 0, done = 0, updated = 0, blocked = false;
+    function worker() {
+      if (blocked || next >= targets.length) return Promise.resolve();
+      var entry = targets[next++];
+      return fetch('/api/igdb?id=' + encodeURIComponent(String(entry.igdbId)))
+        .then(function (r) {
+          if (r.status === 404) { blocked = true; throw new Error('LOCAL_404'); }
+          if (!r.ok) return null;
+          return r.json();
+        })
+        .then(function (data) {
+          done++;
+          if (msgEl.isConnected) msgEl.textContent = 'Checking ' + done + '/' + targets.length + ' games…';
+          if (data && Array.isArray(data.companies) && data.companies.length) {
+            var patch = { companies: data.companies, developer: data.developer || data.companies[0] };
+            return AppDB.updateEntry(ACTIVE_UID, entry.id, patch).then(function () {
+              entry.companies = patch.companies;
+              entry.developer = patch.developer;
+              updated++;
+            });
+          }
+        })
+        .catch(function (err) {
+          if (err && err.message === 'LOCAL_404') return;
+          done++;
+        })
+        .then(worker);
+    }
+
+    var pool = [];
+    for (var i = 0; i < Math.min(2, targets.length); i++) pool.push(worker());
+    Promise.all(pool).then(function () {
+      if (blocked) {
+        btn.disabled = false;
+        if (msgEl.isConnected) msgEl.textContent = 'Studio lookup runs on your live Vercel app (unavailable on local static server).';
+        return;
+      }
+      render();
+      AppUtils.showToast(updated ? ('Updated studio data for ' + updated + ' game' + (updated === 1 ? '' : 's') + '.') : 'No new studio info found.');
+    });
+  }
+
   function renderPosterRow(items, ratingLabelFn, isBook) {
     if (!items.length) return '<p class="text-sm text-muted">Nothing here yet.</p>';
     return '<div class="st-poster-row">' + items.map(function (it) {
@@ -237,6 +753,45 @@
     }).join('') + '</div>' + (maxLabel ? '<p class="st-hint">' + esc(maxLabel) + '</p>' : '');
   }
 
+  function renderLineChart(bins, maxLabel) {
+    var W = 440, H = 136, pL = 16, pR = 16, pT = 22, pB = 26;
+    var iW = W - pL - pR, iH = H - pT - pB;
+    var mx = Math.max.apply(null, bins.map(function (b) { return b.count; })) || 1;
+    var step = bins.length > 1 ? iW / (bins.length - 1) : 0;
+    var gradId = 'stlg' + (++DRILL_SEQ);
+    var pts = bins.map(function (b, i) {
+      var x = pL + i * step;
+      var y = pT + (1 - b.count / mx) * iH;
+      return { x: x, y: y, b: b };
+    });
+    var lineD = pts.map(function (p, i) { return (i ? 'L' : 'M') + p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ');
+    var areaD = lineD + ' L' + pts[pts.length - 1].x.toFixed(1) + ',' + (pT + iH) + ' L' + pts[0].x.toFixed(1) + ',' + (pT + iH) + ' Z';
+    var dots = pts.map(function (p) {
+      var dk = p.b.count && p.b.items ? regDrill(p.b.title || p.b.label, p.b.items) : '';
+      var hitAttrs = dk ? (' data-drill="' + dk + '" tabindex="0" role="button" aria-label="' + esc(p.b.label + ': ' + p.b.count) + '"') : '';
+      return '<g class="st-line-pt' + (dk ? ' is-live' : '') + '"' + hitAttrs + '>' +
+        '<line class="st-line-guide" x1="' + p.x.toFixed(1) + '" y1="' + pT + '" x2="' + p.x.toFixed(1) + '" y2="' + (pT + iH) + '"></line>' +
+        (p.b.count ? '<text class="st-line-val" x="' + p.x.toFixed(1) + '" y="' + (p.y - 8).toFixed(1) + '" text-anchor="middle">' + p.b.count + '</text>' : '') +
+        '<circle class="st-line-dot" cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (p.b.count ? 4 : 2.5) + '" style="opacity:' + (p.b.count ? 1 : 0.35) + '"></circle>' +
+        '<text class="st-line-lbl" x="' + p.x.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(p.b.label) + '</text>' +
+        (dk ? '<rect class="st-line-hit" x="' + (p.x - step / 2).toFixed(1) + '" y="0" width="' + Math.max(24, step).toFixed(1) + '" height="' + H + '"></rect>' : '') +
+      '</g>';
+    }).join('');
+    return '<div class="st-line-wrap">' +
+      '<svg class="st-line-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly activity line chart">' +
+        '<defs><linearGradient id="' + gradId + '" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0%" stop-color="var(--vz,var(--accent))" stop-opacity="0.34"></stop>' +
+          '<stop offset="100%" stop-color="var(--vz,var(--accent))" stop-opacity="0.02"></stop>' +
+        '</linearGradient></defs>' +
+        '<line class="st-line-base" x1="' + pL + '" y1="' + (pT + iH) + '" x2="' + (W - pR) + '" y2="' + (pT + iH) + '"></line>' +
+        '<path class="st-line-area" d="' + areaD + '" fill="url(#' + gradId + ')"></path>' +
+        '<path class="st-line-path" d="' + lineD + '"></path>' +
+        dots +
+      '</svg>' +
+    '</div>' + (maxLabel ? '<p class="st-hint">' + esc(maxLabel) + '</p>' : '');
+  }
+
+  // ===== Render Sections =====
   function renderMedia(data) {
     var items = data.media;
     if (!items.length) {
@@ -256,8 +811,6 @@
     var hmAvg = avg(home.filter(function (e) { return Number(e.rating) > 0; }).map(function (e) { return Number(e.rating); }));
     var gs = genreRatingStats(items, function (e) { return Number(e.rating) || null; }, 6);
     var decs = decadeStats(items);
-    var fresh = items.filter(function (e) { return Number(e.releaseYear) && Number(e.yearWatched) && (Number(e.yearWatched) - Number(e.releaseYear)) <= 1; });
-    var backlog = items.filter(function (e) { return Number(e.releaseYear) && Number(e.yearWatched) && (Number(e.yearWatched) - Number(e.releaseYear)) > 1; });
 
     // Re-watch rating drift & critic stats
     var driftDiffs = [];
@@ -326,7 +879,7 @@
       '<div class="st-grid two">' +
         '<div class="st-card">' +
           '<div class="st-card-head"><h3 class="st-card-title">Monthly Activity</h3><span class="st-card-pill">' + movies.length + 'M · ' + series.length + 'S</span></div>' +
-          renderHistogram(mBins, 'Tap any bar to see titles.') +
+          renderLineChart(mBins, 'Tap any dot to see titles.') +
         '</div>' +
         '<div class="st-card">' +
           '<div class="st-card-head"><h3 class="st-card-title">Ratings Spread</h3><span class="st-card-pill">1–5 scale</span></div>' +
@@ -334,20 +887,19 @@
         '</div>' +
       '</div>' +
 
-      '<div class="st-grid two">' +
-        '<div class="st-card">' +
+      (function () {
+        var yrCard = renderYearScratchMap(items, true);
+        var genreCard = '<div class="st-card">' +
           '<div class="st-card-head"><h3 class="st-card-title">Genres &amp; Taste</h3>' +
           (gs.fav ? '<span class="st-card-pill">Top rated: ' + esc(gs.fav.name) + ' ★' + gs.fav.avg.toFixed(1) + '</span>' : '') + '</div>' +
           renderGenreGrid(gs, items.length, false) +
-        '</div>' +
-        '<div class="st-card">' +
-          '<div class="st-card-head"><h3 class="st-card-title">Release Eras</h3>' +
-          ((fresh.length + backlog.length) ? '<span class="st-card-pill">' + Math.round(fresh.length / (fresh.length + backlog.length) * 100) + '% new releases</span>' : '') + '</div>' +
-          renderBars(decs.map(function (d) { return { name: d.label, val: d.items.length, items: d.items, drillTitle: d.label + ' Releases' }; }), function (r) { return r.val + ' title' + (r.val === 1 ? '' : 's'); }) +
-        '</div>' +
-      '</div>' +
+        '</div>';
+        return yrCard ? ('<div class="st-grid two">' + genreCard + yrCard + '</div>') : ('<div style="margin-bottom:16px">' + genreCard + '</div>');
+      })() +
 
-      (topPicks.length ? '<div class="st-card"><div class="st-card-head"><h3 class="st-card-title">🤩 Five-Star Picks</h3></div>' + renderPosterRow(topPicks, function () { return '🤩'; }) + '</div>' : '')
+      (topPicks.length ? '<div class="st-card" style="margin-bottom:16px"><div class="st-card-head"><h3 class="st-card-title">🤩 Five-Star Picks</h3></div>' + renderPosterRow(topPicks, function () { return '🤩'; }) + '</div>' : '') +
+
+      renderFranchiseBars('media')
     );
   }
 
@@ -368,14 +920,16 @@
     var leaderboard = items.filter(function (e) { return gameHours(e) > 0; })
       .sort(function (a, b) { return gameHours(b) - gameHours(a); }).slice(0, 5);
     var gs = genreRatingStats(items, function (e) { return Number(e.gameRating) || null; }, 6);
-    var decs = decadeStats(items);
 
     // Value / Obsession breakdown
     var shortGems = items.filter(function (e) { var h = gameHours(e); return h > 0 && h <= 12 && Number(e.gameRating) >= 8; });
     var epics = items.filter(function (e) { return gameHours(e) >= 40; });
-    var droppedWithHrs = dropped.filter(function (e) { return gameHours(e) > 0; });
-    var dropAvgH = avg(droppedWithHrs.map(gameHours));
-    var dropReasons = dropped.filter(function (e) { return e.dropReason && String(e.dropReason).trim(); });
+    var topReviews = items.filter(function (e) { return e.review && String(e.review).trim(); })
+      .sort(function (a, b) {
+        return ((Number(b.gameRating) || 0) - (Number(a.gameRating) || 0)) ||
+          (gameHours(b) - gameHours(a)) ||
+          String(b.review).length - String(a.review).length;
+      }).slice(0, 4);
 
     var rBins = [];
     for (var n = 1; n <= 10; n++) {
@@ -432,7 +986,7 @@
         '</div>' +
         '<div class="st-card">' +
           '<div class="st-card-head"><h3 class="st-card-title">Monthly Activity</h3></div>' +
-          renderHistogram(mBins, 'Tap any bar to see games.') +
+          renderLineChart(mBins, 'Tap any dot to see games.') +
         '</div>' +
       '</div>' +
 
@@ -443,17 +997,26 @@
           renderGenreGrid(gs, items.length, false) +
         '</div>' +
         '<div class="st-card">' +
-          '<div class="st-card-head"><h3 class="st-card-title">' + (dropped.length ? 'Why You Quit' : 'Release Eras') + '</h3>' +
-          (dropped.length && dropAvgH != null ? '<span class="st-card-pill">' + dropAvgH.toFixed(1) + 'h avg sunk</span>' : '') + '</div>' +
-          (dropped.length
-            ? (dropReasons.length
-                ? '<div class="st-bars">' + dropReasons.slice(0, 5).map(function (e) {
-                    return '<a class="st-drill-item" style="background:var(--bg-card-2)" href="/entry.html?id=' + encodeURIComponent(e.id) + '"><div class="st-drill-info"><b>' + esc(e.title) + (gameHours(e) ? ' · ' + gameHours(e) + 'h' : '') + '</b><span>“' + esc(e.dropReason) + '”</span></div></a>';
-                  }).join('') + '</div>'
-                : '<p class="text-sm text-muted">' + dropped.length + ' dropped game' + (dropped.length === 1 ? '' : 's') + '. Add drop reasons when editing to see patterns here.</p>')
-            : renderBars(decs.map(function (d) { return { name: d.label, val: d.items.length, items: d.items, drillTitle: d.label + ' Games' }; }), function (r) { return r.val + ' game' + (r.val === 1 ? '' : 's'); })) +
+          '<div class="st-card-head"><h3 class="st-card-title">Your Top Reviews</h3>' +
+          (topReviews.length ? '<span class="st-card-pill">' + topReviews.length + ' highlighted</span>' : '') + '</div>' +
+          (topReviews.length
+            ? '<div class="st-bars">' + topReviews.map(function (e) {
+                var rMeta = [e.gameRating ? e.gameRating + '/10' : '', gameHours(e) ? gameHours(e) + 'h' : ''].filter(Boolean).join(' · ');
+                return '<a class="st-drill-item st-review-item" href="/entry.html?id=' + encodeURIComponent(e.id) + '">' +
+                  '<div class="st-drill-info"><div class="st-company-top"><b>' + esc(e.title) + '</b>' + (rMeta ? '<span class="st-review-score">' + esc(rMeta) + '</span>' : '') + '</div>' +
+                  '<span class="st-review-quote">“' + esc(String(e.review).trim()) + '”</span></div></a>';
+              }).join('') + '</div>'
+            : '<p class="text-sm text-muted">No game reviews written yet. Add thoughts on any game to showcase them here.</p>') +
         '</div>' +
-      '</div>'
+      '</div>' +
+
+      (function () {
+        var stCard = renderGameCompanies(true);
+        var yrCard = renderYearScratchMap(items, true);
+        if (stCard && yrCard) return '<div class="st-grid two">' + stCard + yrCard + '</div>';
+        return (stCard || yrCard) ? '<div style="margin-bottom:16px">' + stCard + yrCard + '</div>' : '';
+      })() +
+      renderFranchiseBars('games')
     );
   }
 
@@ -586,27 +1149,41 @@
 
   function openDrill(key) {
     var rec = DRILL_MAP[key];
-    if (!rec || !rec.items.length) return;
+    if (!rec || (!rec.items.length && !(rec.missing && rec.missing.length))) return;
     var ov = document.createElement('div');
     ov.className = 'modal-overlay open';
     ov.setAttribute('role', 'dialog');
     ov.setAttribute('aria-modal', 'true');
+    var missing = rec.missing || [];
+    var ownedHtml = rec.items.map(function (it) {
+      var isBk = !!it._isBook || it.type === 'book';
+      var url = isBk ? it.poster : AppUtils.getPosterUrl(it.poster, 154);
+      var href = isBk ? '/books.html' : ('/entry.html?id=' + encodeURIComponent(it.id));
+      var meta = isBk
+        ? [it.author, it.pages ? it.pages + 'p' : '', it.bookRating ? it.bookRating + '/10' : ''].filter(Boolean).join(' · ')
+        : it.type === 'game'
+          ? [it.completionStatus, gameHours(it) ? gameHours(it) + 'h' : '', it.gameRating ? it.gameRating + '/10' : ''].filter(Boolean).join(' · ')
+          : [it.type === 'series' ? 'Series' : 'Movie', it.releaseYear, it.rating ? EMOJIS[it.rating] : '', baseMins(it) ? fmtH(baseMins(it)) : ''].filter(Boolean).join(' · ');
+      return '<a class="st-drill-item" href="' + href + '">' +
+        (url ? '<img class="st-drill-thumb" src="' + esc(url) + '" alt="" loading="lazy">' : '<div class="st-drill-thumb">' + (isBk ? '📖' : it.type === 'game' ? '🎮' : '🎬') + '</div>') +
+        '<div class="st-drill-info"><b>' + esc(it.title) + '</b><span>' + esc(meta) + '</span></div>' +
+      '</a>';
+    }).join('');
+    var missingHtml = missing.length
+      ? '<p class="st-drill-sec-lbl">Missing / Remaining (' + missing.length + ')</p>' +
+        missing.map(function (m) {
+          return '<div class="st-drill-item st-drill-missing">' +
+            '<div class="st-drill-thumb">—</div>' +
+            '<div class="st-drill-info"><b>' + esc(m.name) + '</b><span>' + esc(m.year || 'Unlogged') + '</span></div>' +
+          '</div>';
+        }).join('')
+      : '';
     ov.innerHTML = '<div class="modal-box" style="max-height:85vh;display:flex;flex-direction:column">' +
-      '<p class="modal-title">' + esc(rec.title) + ' <span class="text-muted" style="font-size:13px;font-weight:600">(' + rec.items.length + ')</span></p>' +
-      '<div class="st-drill-list">' + rec.items.map(function (it) {
-        var isBk = !!it._isBook || it.type === 'book';
-        var url = isBk ? it.poster : AppUtils.getPosterUrl(it.poster, 154);
-        var href = isBk ? '/books.html' : ('/entry.html?id=' + encodeURIComponent(it.id));
-        var meta = isBk
-          ? [it.author, it.pages ? it.pages + 'p' : '', it.bookRating ? it.bookRating + '/10' : ''].filter(Boolean).join(' · ')
-          : it.type === 'game'
-            ? [it.completionStatus, gameHours(it) ? gameHours(it) + 'h' : '', it.gameRating ? it.gameRating + '/10' : ''].filter(Boolean).join(' · ')
-            : [it.type === 'series' ? 'Series' : 'Movie', it.releaseYear, it.rating ? EMOJIS[it.rating] : '', baseMins(it) ? fmtH(baseMins(it)) : ''].filter(Boolean).join(' · ');
-        return '<a class="st-drill-item" href="' + href + '">' +
-          (url ? '<img class="st-drill-thumb" src="' + esc(url) + '" alt="" loading="lazy">' : '<div class="st-drill-thumb">' + (isBk ? '📖' : it.type === 'game' ? '🎮' : '🎬') + '</div>') +
-          '<div class="st-drill-info"><b>' + esc(it.title) + '</b><span>' + esc(meta) + '</span></div>' +
-        '</a>';
-      }).join('') + '</div>' +
+      '<p class="modal-title">' + esc(rec.title) + ' <span class="text-muted" style="font-size:13px;font-weight:600">(' + rec.items.length + (missing.length ? '/' + (rec.items.length + missing.length) : '') + ')</span></p>' +
+      '<div class="st-drill-list">' +
+        (missing.length ? '<p class="st-drill-sec-lbl">In Your Library (' + rec.items.length + ')</p>' : '') +
+        ownedHtml + missingHtml +
+      '</div>' +
       '<div class="modal-actions" style="margin-top:14px"><button type="button" class="btn btn-ghost" data-close>Close</button></div></div>';
     document.body.appendChild(ov);
     var close = function () { document.removeEventListener('keydown', onEsc); ov.remove(); };
@@ -672,8 +1249,13 @@
   function updateWrappedStudio(data) {
     var cnt = activeItemCount(data);
     var pText = periodLabel();
+    var pBadgeText = pText + ' · ' + cnt + ' ' + activeNoun(cnt);
     var badge = $('wrapped-period-badge');
-    if (badge) badge.textContent = pText + ' · ' + cnt + ' ' + activeNoun(cnt);
+    if (badge) badge.textContent = pBadgeText;
+    var tBadge = $('tier-period-badge');
+    if (tBadge) tBadge.textContent = pBadgeText;
+    var rBadge = $('receipt-period-badge');
+    if (rBadge) rBadge.textContent = pBadgeText;
 
     var mock = $('wrapped-placeholder');
     if (mock) {
@@ -701,6 +1283,19 @@
     if (msg) msg.style.display = 'none';
   }
 
+  function resetExtraCards() {
+    tierCanvas = null;
+    receiptCanvas = null;
+    var te = $('tier-export-row'), tp = $('tier-preview'), tm = $('tier-msg');
+    if (te) te.hidden = true;
+    if (tp) tp.hidden = true;
+    if (tm) tm.style.display = 'none';
+    var re = $('receipt-export-row'), rp = $('receipt-preview'), rm = $('receipt-msg');
+    if (re) re.hidden = true;
+    if (rp) rp.hidden = true;
+    if (rm) rm.style.display = 'none';
+  }
+
   function render() {
     DRILL_MAP = {};
     applyTabAccent();
@@ -713,6 +1308,8 @@
     syncFilterControls();
     updateWrappedStudio(data);
     $('wrapped-section').hidden = false;
+    var exSec = $('export-cards-section');
+    if (exSec) exSec.hidden = false;
 
     var resetBtn = $('st-reset-filter');
     if (resetBtn) {
@@ -720,6 +1317,8 @@
         YEAR = 'all'; MONTH = 'all';
         render();
         if (currentCanvas) generateInlineCard();
+        if (tierCanvas) generateTierCard();
+        if (receiptCanvas) generateReceiptCard();
       };
     }
     root.querySelectorAll('[data-drill]').forEach(function (el) {
@@ -728,6 +1327,37 @@
     root.querySelectorAll('[data-go-tab]').forEach(function (el) {
       el.addEventListener('click', function () { switchTab(el.dataset.goTab); window.scrollTo({ top: 0, behavior: 'smooth' }); });
     });
+
+    // Bind hover preview for compact Release Years chips (#2)
+    var yrBar = $('yr-hover-bar');
+    if (yrBar) {
+      root.querySelectorAll('.st-yr-sm[data-yr]').forEach(function (btn) {
+        function showYear() {
+          var rec = YEAR_HOVER_MAP[btn.dataset.yr];
+          if (!rec) return;
+          root.querySelectorAll('.st-yr-sm.is-active').forEach(function (x) { x.classList.remove('is-active'); });
+          btn.classList.add('is-active');
+          var shown = rec.titles.slice(0, 6).join(', ');
+          var extra = rec.titles.length > 6 ? ' +' + (rec.titles.length - 6) + ' more' : '';
+          yrBar.innerHTML = '<b>' + rec.yr + '</b> (' + rec.count + '): <span>' + esc(shown + extra) + '</span>';
+        }
+        btn.addEventListener('mouseenter', showYear);
+        btn.addEventListener('focus', showYear);
+      });
+    }
+
+    // Bind optional Game Studio sync button (#21)
+    var syncBtn = $('btn-sync-studios');
+    if (syncBtn) {
+      syncBtn.addEventListener('click', function () {
+        syncGameStudios(syncBtn, $('studio-sync-msg'));
+      });
+    }
+
+    // Fetch real collection/series totals for Franchise & Series Progress (#14)
+    if (ACTIVE_TAB === 'media' || ACTIVE_TAB === 'games') {
+      hydrateFranchiseTotals();
+    }
   }
 
   function populateYears() {
@@ -754,6 +1384,7 @@
       b.classList.toggle('active', b.dataset.tab === tab);
     });
     resetWrappedPreview();
+    resetExtraCards();
     render();
   }
 
@@ -1230,21 +1861,448 @@
     paintSlide();
   }
 
-  function downloadCanvas(canvas) {
+  // ===== Tier List Download Card (S–D, top 5 per tier by length DESC, series merged) =====
+  function buildTierBuckets(data, tab) {
+    var list;
+    if (tab === 'games') {
+      list = data.games.filter(function (e) { return Number(e.gameRating) > 0; }).map(function (e) {
+        return { title: e.title, poster: e.poster, r: Number(e.gameRating), len: gameHours(e), isBook: false, seasons: 0 };
+      });
+    } else if (tab === 'books') {
+      list = data.booksRead.filter(function (b) { return Number(b.bookRating) > 0; }).map(function (b) {
+        return { title: b.title, poster: b.poster, r: Number(b.bookRating), len: Number(b.pages) || 0, isBook: true, seasons: 0 };
+      });
+    } else {
+      list = deduplicateMedia(data.media).filter(function (e) { return Number(e.rating) > 0; }).map(function (e) {
+        return { title: e.title, poster: e.poster, r: Number(e.rating), len: e._len || 0, isBook: false, seasons: e._seasons || 0 };
+      });
+    }
+
+    var buckets = { S: [], A: [], B: [], C: [], D: [] };
+    list.forEach(function (it) {
+      var tier = 'D';
+      if (tab === 'media') {
+        var mr = Math.round(it.r);
+        tier = mr >= 5 ? 'S' : mr === 4 ? 'A' : mr === 3 ? 'B' : mr === 2 ? 'C' : 'D';
+      } else {
+        var nr = Math.round(it.r);
+        tier = nr >= 10 ? 'S' : nr >= 8 ? 'A' : nr >= 6 ? 'B' : nr === 5 ? 'C' : 'D';
+      }
+      buckets[tier].push(it);
+    });
+
+    var overflow = {};
+    ['S', 'A', 'B', 'C', 'D'].forEach(function (k) {
+      buckets[k].sort(function (a, b) {
+        return (b.len - a.len) || (b.r - a.r) || a.title.localeCompare(b.title);
+      });
+      overflow[k] = Math.max(0, buckets[k].length - 5);
+      buckets[k] = buckets[k].slice(0, 5);
+    });
+    return { buckets: buckets, overflow: overflow, total: list.length };
+  }
+
+  function renderTierListCanvas() {
+    var data = getFiltered();
+    var tab = ACTIVE_TAB;
+    var built = buildTierBuckets(data, tab);
+    if (!built.total) return Promise.resolve(null);
+
+    var isLight = CARD_TONE === 'light';
+    var theme = AppWrapped.getTheme();
+    var pal = AppWrapped.palette(theme, tab);
+    var font = AppWrapped.fontForTheme(theme);
+    var tiers = [
+      { key: 'S', sub: tab === 'media' ? '🤩' : '10', color: '#ef4444', ink: '#ffffff' },
+      { key: 'A', sub: tab === 'media' ? '😊' : '8–9', color: '#f97316', ink: '#0b0d10' },
+      { key: 'B', sub: tab === 'media' ? '😐' : '6–7', color: '#eab308', ink: '#0b0d10' },
+      { key: 'C', sub: tab === 'media' ? '🙁' : '5', color: '#22c55e', ink: '#0b0d10' },
+      { key: 'D', sub: tab === 'media' ? '😭' : '1–4', color: '#3b82f6', ink: '#ffffff' }
+    ];
+
+    var flat = [];
+    tiers.forEach(function (t) {
+      built.buckets[t.key].forEach(function (it) { flat.push(it); });
+    });
+
+    var W = 1080, H = 1350;
+    var canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+
+    var loadPromises = flat.map(function (it) {
+      var u = it.isBook ? it.poster : AppUtils.getPosterUrl(it.poster, 342);
+      return AppWrapped.loadImg(u);
+    });
+
+    return Promise.all([
+      AppWrapped.loadFonts(['800 56px ' + font, '700 22px Inter, sans-serif']),
+      Promise.all(loadPromises)
+    ]).then(function (res) {
+      var imgs = res[1];
+      var imgIdx = 0;
+
+      var bg = ctx.createLinearGradient(0, 0, W, H);
+      if (isLight) {
+        bg.addColorStop(0, '#faf6ee'); bg.addColorStop(1, '#ebe2d1');
+      } else {
+        bg.addColorStop(0, pal.bg0); bg.addColorStop(0.55, pal.bg1); bg.addColorStop(1, pal.bg2);
+      }
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      var ink = isLight ? '#191714' : '#f8fafc';
+      var mute = isLight ? 'rgba(25,23,20,0.6)' : 'rgba(255,255,255,0.62)';
+      var rowFill = isLight ? 'rgba(25,23,20,0.045)' : 'rgba(255,255,255,0.055)';
+      var rowStroke = isLight ? 'rgba(25,23,20,0.12)' : 'rgba(255,255,255,0.12)';
+
+      // Header
+      ctx.fillStyle = pal.accent;
+      ctx.fillRect(54, 48, 56, 5);
+      ctx.textAlign = 'left';
+      ctx.font = '700 19px Inter, sans-serif';
+      var tabTitle = { media: 'MOVIES & SERIES', games: 'GAMES', books: 'BOOKS' }[tab] || 'PLAYLOG';
+      ctx.fillText(tabTitle + '  ·  ' + periodLabel().toUpperCase(), 54, 90);
+      ctx.fillStyle = ink;
+      fitFont(ctx, 'Tier List · Top 5 by Length', W - 108, 48, '800', font);
+      ctx.fillText('Tier List · Top 5 by Length', 54, 146);
+      ctx.fillStyle = mute;
+      ctx.font = '500 19px Inter, sans-serif';
+      ctx.fillText(built.total + ' rated ' + activeNoun(built.total) + (tab === 'media' ? ' · Series merged as one' : ''), 54, 178);
+
+      // Rows
+      var startY = 208, rowH = 202, gap = 14, labelW = 104, innerX = 54 + labelW + 14;
+      var slotAreaW = W - innerX - 54 - 14;
+      var cardGap = 14;
+      var cardW = Math.floor((slotAreaW - cardGap * 4) / 5);
+      var posterH = 154;
+      var posterW = 104;
+
+      tiers.forEach(function (t, ri) {
+        var ry = startY + ri * (rowH + gap);
+        ctx.fillStyle = rowFill;
+        AppUtils.roundRectPath(ctx, 54, ry, W - 108, rowH, 18); ctx.fill();
+        ctx.strokeStyle = rowStroke; ctx.lineWidth = 1.5;
+        AppUtils.roundRectPath(ctx, 54, ry, W - 108, rowH, 18); ctx.stroke();
+
+        // Tier badge
+        ctx.fillStyle = t.color;
+        AppUtils.roundRectPath(ctx, 54, ry, labelW, rowH, 18); ctx.fill();
+        ctx.fillStyle = t.ink;
+        ctx.textAlign = 'center';
+        ctx.font = '800 58px Inter, sans-serif';
+        ctx.fillText(t.key, 54 + labelW / 2, ry + 102);
+        ctx.font = '700 20px Inter, sans-serif';
+        ctx.globalAlpha = 0.88;
+        ctx.fillText(t.sub, 54 + labelW / 2, ry + 138);
+
+        var over = built.overflow[t.key];
+        if (over > 0) {
+          ctx.font = '700 15px Inter, sans-serif';
+          ctx.fillText('+' + over + ' more', 54 + labelW / 2, ry + 172);
+        }
+        ctx.globalAlpha = 1;
+
+        var items = built.buckets[t.key];
+        if (!items.length) {
+          ctx.textAlign = 'left';
+          ctx.fillStyle = mute;
+          ctx.font = '500 20px Inter, sans-serif';
+          ctx.fillText('No titles in ' + t.key + ' tier', innerX + 8, ry + rowH / 2 + 7);
+          return;
+        }
+
+        items.forEach(function (it, ci) {
+          var im = imgs[imgIdx++];
+          var cx = innerX + ci * (cardW + cardGap);
+          var px = cx + Math.floor((cardW - posterW) / 2);
+          var py = ry + 10;
+          ctx.save();
+          AppUtils.roundRectPath(ctx, px, py, posterW, posterH, 10);
+          ctx.clip();
+          if (im) {
+            AppWrapped.drawCover(ctx, im, px, py, posterW, posterH);
+          } else {
+            ctx.fillStyle = isLight ? 'rgba(25,23,20,0.12)' : 'rgba(255,255,255,0.1)';
+            ctx.fillRect(px, py, posterW, posterH);
+            ctx.fillStyle = mute;
+            ctx.textAlign = 'center';
+            ctx.font = '700 12px Inter, sans-serif';
+            ctx.fillText(AppWrapped.trunc(ctx, it.title, posterW - 10), px + posterW / 2, py + posterH / 2);
+          }
+          ctx.restore();
+
+          // Length pill on poster bottom-right
+          var lenTag = it.len > 0
+            ? (it.seasons > 1 ? (it.seasons + 'S·' + formatLen(it.len, tab)) : formatLen(it.len, tab))
+            : '';
+          if (lenTag) {
+            ctx.font = '700 12px Inter, sans-serif';
+            var tw = Math.min(posterW - 6, ctx.measureText(lenTag).width + 10);
+            ctx.fillStyle = 'rgba(0,0,0,0.82)';
+            AppUtils.roundRectPath(ctx, px + posterW - tw - 4, py + posterH - 22, tw, 18, 5);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.fillText(AppWrapped.trunc(ctx, lenTag, tw - 4), px + posterW - tw / 2 - 4, py + posterH - 9);
+          }
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = ink;
+          ctx.font = '600 14.5px Inter, sans-serif';
+          ctx.fillText(AppWrapped.trunc(ctx, it.title, cardW - 4), cx + cardW / 2, py + posterH + 24);
+        });
+      });
+
+      // Footer
+      ctx.fillStyle = mute;
+      ctx.font = '600 18px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Playlog  ·  Personal Media Diary', 54, H - 28);
+      if (ACTIVE_USER_NAME) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = pal.accent;
+        ctx.fillText(AppWrapped.trunc(ctx, ACTIVE_USER_NAME, 420), W - 54, H - 28);
+      }
+
+      tierFilename = 'playlog-tierlist-' + tab + '-' + String(YEAR).toLowerCase() + (MONTH === 'all' ? '' : '-m' + MONTH) + '.png';
+      return canvas;
+    });
+  }
+
+  function generateTierCard() {
+    var seq = ++TIER_SEQ;
+    var btn = $('btn-gen-tier'), msg = $('tier-msg'), exp = $('tier-export-row'), prev = $('tier-preview');
+    btn.disabled = true; btn.textContent = 'Building…'; msg.style.display = 'none';
+    renderTierListCanvas().then(function (canvas) {
+      if (seq !== TIER_SEQ) return;
+      btn.disabled = false; btn.textContent = 'Generate Tier List';
+      if (!canvas) {
+        tierCanvas = null;
+        exp.hidden = true; prev.hidden = true;
+        msg.textContent = 'No rated entries in ' + periodLabel() + ' yet.';
+        msg.style.display = 'block';
+        return;
+      }
+      tierCanvas = canvas;
+      prev.hidden = false;
+      AppWrapped.showPreview($('tier-canvas-wrap'), prev, canvas, 'Tier list card preview');
+      exp.hidden = false;
+    }).catch(function () {
+      if (seq !== TIER_SEQ) return;
+      btn.disabled = false; btn.textContent = 'Generate Tier List';
+      AppUtils.showToast('Failed to build tier list.');
+    });
+  }
+
+  // ===== #34 Printable Pocket Index Card (Monochrome Thermal Receipt PNG) =====
+  function renderReceiptCanvas() {
+    var data = getFiltered();
+    var tab = ACTIVE_TAB;
+    var rawItems = tab === 'games' ? data.games : tab === 'books' ? data.booksRead : data.media;
+    if (!rawItems.length) return Promise.resolve(null);
+
+    var items = tab === 'media' ? deduplicateMedia(rawItems) : rawItems.map(function (it) {
+      return Object.assign({}, it, { _len: tab === 'games' ? gameHours(it) : (Number(it.pages) || 0) });
+    });
+
+    var sorted = items.slice().sort(function (a, b) {
+      var ra = tab === 'games' ? (Number(a.gameRating) || 0) : tab === 'books' ? (Number(a.bookRating) || 0) : (Number(a.rating) || 0);
+      var rb = tab === 'games' ? (Number(b.gameRating) || 0) : tab === 'books' ? (Number(b.bookRating) || 0) : (Number(b.rating) || 0);
+      return (rb - ra) || ((b._len || 0) - (a._len || 0));
+    }).slice(0, 8);
+
+    var totalLen = tab === 'games'
+      ? data.games.reduce(function (s, e) { return s + gameHours(e); }, 0)
+      : tab === 'books'
+        ? data.booksRead.reduce(function (s, b) { return s + (Number(b.pages) || 0); }, 0)
+        : data.media.reduce(function (s, e) { return s + mediaMins(e); }, 0);
+
+    var ratingVals = rawItems.map(function (e) {
+      return tab === 'games' ? Number(e.gameRating) : tab === 'books' ? Number(e.bookRating) : Number(e.rating);
+    }).filter(function (v) { return v > 0; });
+    var avgR = avg(ratingVals);
+    var gs = genreRatingStats(rawItems, function () { return null; }, 1);
+    var topGenre = gs.top ? gs.top.name : '—';
+
+    var W = 780;
+    var rowH = 44;
+    var H = 610 + sorted.length * rowH + 170;
+    var canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    var mono = '"SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace';
+    var ink = '#191815';
+    var soft = '#5c584e';
+
+    // Paper background with sawtooth perforated top & bottom edges
+    ctx.fillStyle = '#0e0e0d';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#faf6ed';
+    var tooth = 20, topY = 18, botY = H - 18;
+    ctx.beginPath();
+    ctx.moveTo(0, topY);
+    for (var x = 0; x < W; x += tooth) {
+      ctx.lineTo(x + tooth / 2, topY - 12);
+      ctx.lineTo(x + tooth, topY);
+    }
+    ctx.lineTo(W, botY);
+    for (var x2 = W; x2 > 0; x2 -= tooth) {
+      ctx.lineTo(x2 - tooth / 2, botY + 12);
+      ctx.lineTo(x2 - tooth, botY);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle paper grain border lines
+    ctx.strokeStyle = 'rgba(25,24,21,0.08)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(24, 34, W - 48, H - 68);
+
+    function dashLine(y) {
+      ctx.save();
+      ctx.setLineDash([8, 7]);
+      ctx.strokeStyle = 'rgba(25,24,21,0.42)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(52, y); ctx.lineTo(W - 52, y); ctx.stroke();
+      ctx.restore();
+    }
+
+    function kv(label, val, y) {
+      ctx.textAlign = 'left'; ctx.fillStyle = soft; ctx.font = '600 20px ' + mono;
+      ctx.fillText(label, 54, y);
+      ctx.textAlign = 'right'; ctx.fillStyle = ink; ctx.font = '700 22px ' + mono;
+      ctx.fillText(AppWrapped.trunc(ctx, val, 360), W - 54, y);
+    }
+
+    var tabName = { media: 'MOVIES & SERIES', games: 'GAMES', books: 'BOOKS' }[tab] || 'PLAYLOG';
+    var today = new Date();
+    var stamp = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = ink;
+    ctx.font = '800 44px ' + mono;
+    ctx.fillText('PLAYLOG', W / 2, 98);
+    ctx.font = '700 18px ' + mono;
+    ctx.fillStyle = soft;
+    ctx.fillText('PERSONAL ARCHIVE  ·  INDEX CARD', W / 2, 130);
+    ctx.font = '600 18px ' + mono;
+    ctx.fillText('SECTION: ' + tabName + '   |   ' + periodLabel().toUpperCase(), W / 2, 166);
+    ctx.fillText('PRINTED: ' + stamp, W / 2, 194);
+
+    dashLine(224);
+    kv('TOTAL LOGGED', rawItems.length + ' ' + activeNoun(rawItems.length), 270);
+    kv(tab === 'books' ? 'TOTAL PAGES' : tab === 'games' ? 'TOTAL PLAYTIME' : 'TOTAL RUNTIME', formatLen(totalLen, tab), 312);
+    kv('AVERAGE RATING', avgR != null ? (avgR.toFixed(1) + (tab === 'media' ? ' / 5' : ' / 10')) : '—', 354);
+    kv('TOP GENRE', topGenre, 396);
+    dashLine(428);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = soft;
+    ctx.font = '700 17px ' + mono;
+    ctx.fillText('#   TITLE', 54, 466);
+    ctx.textAlign = 'right';
+    ctx.fillText('LEN    SCORE', W - 54, 466);
+    dashLine(484);
+
+    var ry = 526;
+    sorted.forEach(function (it, idx) {
+      var num = ('0' + (idx + 1)).slice(-2);
+      var r = tab === 'games' ? Number(it.gameRating) : tab === 'books' ? Number(it.bookRating) : Number(it.rating);
+      var rTxt = r > 0 ? (tab === 'media' ? r.toFixed(0) + '/5' : r.toFixed(0) + '/10') : ' — ';
+      var lTxt = it._len > 0 ? formatLen(it._len, tab) : '—';
+      var rightTxt = lTxt + '   ' + rTxt;
+      ctx.font = '700 19px ' + mono;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = ink;
+      var rw = ctx.measureText(rightTxt).width + 20;
+      ctx.fillText(rightTxt, W - 54, ry);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = soft;
+      ctx.fillText(num, 54, ry);
+      ctx.fillStyle = ink;
+      ctx.font = '600 20px ' + mono;
+      ctx.fillText(AppWrapped.trunc(ctx, it.title, W - 108 - 44 - rw), 96, ry);
+      ry += rowH;
+    });
+
+    if (items.length > sorted.length) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = soft;
+      ctx.font = 'italic 600 17px ' + mono;
+      ctx.fillText('... + ' + (items.length - sorted.length) + ' MORE IN THIS PERIOD ...', W / 2, ry + 8);
+      ry += 28;
+    }
+
+    dashLine(ry + 24);
+
+    // Deterministic barcode
+    var bx = 130, bW = W - 260, by = ry + 52, bH = 62;
+    var seedStr = tab + '|' + YEAR + '|' + MONTH + '|' + rawItems.length;
+    var seed = 0;
+    for (var s = 0; s < seedStr.length; s++) seed = (seed * 31 + seedStr.charCodeAt(s)) >>> 0;
+    ctx.fillStyle = ink;
+    for (var px = bx; px < bx + bW; ) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      var w = (seed % 4) + 2;
+      var draw = ((seed >>> 4) % 3) !== 0;
+      if (draw && px + w <= bx + bW) ctx.fillRect(px, by, w, bH);
+      px += w + ((seed >>> 8) % 3) + 2;
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = soft;
+    ctx.font = '700 15px ' + mono;
+    ctx.fillText('PL-' + tab.toUpperCase().slice(0, 3) + '-' + String(YEAR).toUpperCase() + '-' + ('000' + rawItems.length).slice(-3), W / 2, by + bH + 28);
+    ctx.font = '600 15px ' + mono;
+    ctx.fillText('***  KEEP FOR YOUR PERSONAL ARCHIVE  ***', W / 2, by + bH + 56);
+
+    receiptFilename = 'playlog-index-card-' + tab + '-' + String(YEAR).toLowerCase() + (MONTH === 'all' ? '' : '-m' + MONTH) + '.png';
+    return Promise.resolve(canvas);
+  }
+
+  function generateReceiptCard() {
+    var seq = ++RECEIPT_SEQ;
+    var btn = $('btn-gen-receipt'), msg = $('receipt-msg'), exp = $('receipt-export-row'), prev = $('receipt-preview');
+    btn.disabled = true; btn.textContent = 'Printing…'; msg.style.display = 'none';
+    renderReceiptCanvas().then(function (canvas) {
+      if (seq !== RECEIPT_SEQ) return;
+      btn.disabled = false; btn.textContent = 'Print Index Card';
+      if (!canvas) {
+        receiptCanvas = null;
+        exp.hidden = true; prev.hidden = true;
+        msg.textContent = 'No entries in ' + periodLabel() + ' yet.';
+        msg.style.display = 'block';
+        return;
+      }
+      receiptCanvas = canvas;
+      prev.hidden = false;
+      AppWrapped.showPreview($('receipt-canvas-wrap'), prev, canvas, 'Pocket index card preview');
+      exp.hidden = false;
+    }).catch(function () {
+      if (seq !== RECEIPT_SEQ) return;
+      btn.disabled = false; btn.textContent = 'Print Index Card';
+      AppUtils.showToast('Failed to print index card.');
+    });
+  }
+
+  function downloadCanvas(canvas, customName) {
     if (!canvas) return;
+    var fname = customName || currentFilename;
     if (canvas.toBlob) {
       canvas.toBlob(function (blob) {
         if (!blob) return;
         var a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = currentFilename;
+        a.download = fname;
         a.click();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
       }, 'image/png');
     } else {
       var a = document.createElement('a');
       a.href = canvas.toDataURL('image/png');
-      a.download = currentFilename;
+      a.download = fname;
       a.click();
     }
   }
@@ -1275,35 +2333,39 @@
   }
 
   AppAuth.requireAuth(function (user) {
+    ACTIVE_UID = user.uid;
+    ACTIVE_USER_NAME = (user.displayName || '').trim();
     setupTabs();
     $('btn-back').onclick = function () {
       if (document.referrer && document.referrer.indexOf(location.origin) === 0 && history.length > 1) history.back();
       else location.href = '/home.html';
     };
-    $('year-select').addEventListener('change', function () {
-      YEAR = this.value;
+    function refreshOutputs() {
       render();
       if (currentCanvas) generateInlineCard();
+      if (tierCanvas) generateTierCard();
+      if (receiptCanvas) generateReceiptCard();
+    }
+    $('year-select').addEventListener('change', function () {
+      YEAR = this.value;
+      refreshOutputs();
     });
     $('month-filter').addEventListener('click', function (e) {
       var c = e.target.closest('.chip');
       if (!c) return;
       MONTH = c.dataset.month;
-      render();
-      if (currentCanvas) generateInlineCard();
+      refreshOutputs();
     });
     if ($('wrapped-year')) {
       $('wrapped-year').addEventListener('change', function () {
         YEAR = this.value;
-        render();
-        if (currentCanvas) generateInlineCard();
+        refreshOutputs();
       });
     }
     if ($('wrapped-month')) {
       $('wrapped-month').addEventListener('change', function () {
         MONTH = this.value;
-        render();
-        if (currentCanvas) generateInlineCard();
+        refreshOutputs();
       });
     }
     $('card-style').addEventListener('click', function (e) {
@@ -1324,15 +2386,32 @@
         CARD_TONE = b.dataset.tone;
         updateWrappedStudio(getFiltered());
         if (currentCanvas) generateInlineCard();
+        if (tierCanvas) generateTierCard();
       });
     }
     $('btn-generate').onclick = generateInlineCard;
     $('btn-open-story').onclick = openStoryWrapped;
     $('btn-story-inline').onclick = openStoryWrapped;
-    $('btn-download').onclick = function () { downloadCanvas(currentCanvas); };
+    $('btn-download').onclick = function () { downloadCanvas(currentCanvas, currentFilename); };
     $('btn-share').onclick = function () {
       if (!currentCanvas) return;
       AppUtils.shareCanvas(currentCanvas, currentFilename, 'My Playlog Wrapped').catch(function (err) {
+        if (err && err.name !== 'AbortError') AppUtils.showToast(err.message || 'Share unavailable.');
+      });
+    };
+    if ($('btn-gen-tier')) $('btn-gen-tier').onclick = generateTierCard;
+    if ($('btn-dl-tier')) $('btn-dl-tier').onclick = function () { downloadCanvas(tierCanvas, tierFilename); };
+    if ($('btn-share-tier')) $('btn-share-tier').onclick = function () {
+      if (!tierCanvas) return;
+      AppUtils.shareCanvas(tierCanvas, tierFilename, 'My Playlog Tier List').catch(function (err) {
+        if (err && err.name !== 'AbortError') AppUtils.showToast(err.message || 'Share unavailable.');
+      });
+    };
+    if ($('btn-gen-receipt')) $('btn-gen-receipt').onclick = generateReceiptCard;
+    if ($('btn-dl-receipt')) $('btn-dl-receipt').onclick = function () { downloadCanvas(receiptCanvas, receiptFilename); };
+    if ($('btn-share-receipt')) $('btn-share-receipt').onclick = function () {
+      if (!receiptCanvas) return;
+      AppUtils.shareCanvas(receiptCanvas, receiptFilename, 'My Playlog Index Card').catch(function (err) {
         if (err && err.name !== 'AbortError') AppUtils.showToast(err.message || 'Share unavailable.');
       });
     };

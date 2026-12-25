@@ -638,9 +638,9 @@ function prefetchDetails() {
       state.markWatchedEntry.genres || []
     ]);
   }
-  else if (r.type === 'game' && r.igdbId) state.pre = AppIGDB.getGameDetails(r.igdbId).then(function (d) { return [0, d.genres]; });
-  else if (r.type === 'movie') state.pre = AppTMDB.getMovieDetails(r.tmdbId).then(function (d) { return [d.runtime, d.genres]; });
-  else if (s) state.pre = Promise.all([AppTMDB.getSeasonRuntime(r.tmdbId, s.seasonNumber), AppTMDB.getSeriesGenres(r.tmdbId)]).then(function (x) { return [x[0] * (s.episodeCount || 1), x[1]]; });
+  else if (r.type === 'game' && r.igdbId) state.pre = AppIGDB.getGameDetails(r.igdbId).then(function (d) { return [0, d.genres, d]; });
+  else if (r.type === 'movie') state.pre = AppTMDB.getMovieDetails(r.tmdbId).then(function (d) { return [d.runtime, d.genres, d]; });
+  else if (s) state.pre = Promise.all([AppTMDB.getSeasonRuntime(r.tmdbId, s.seasonNumber), AppTMDB.getSeriesDetails(r.tmdbId)]).then(function (x) { return [x[0] * (s.episodeCount || 1), x[1].genres, x[1]]; });
   if (state.pre) state.pre.catch(function () { });
 }
 
@@ -778,6 +778,13 @@ document.getElementById('btn-add').addEventListener('click', function () {
     if (isGame) {
       entry.igdbId = r.igdbId || null;
       if (r.igdbPending) entry.igdbPending = true;
+      var gameCompanies = (saveEntry._meta && Array.isArray(saveEntry._meta.companies) && saveEntry._meta.companies.length)
+        ? saveEntry._meta.companies
+        : (Array.isArray(r.companies) ? r.companies : []);
+      if (gameCompanies.length) {
+        entry.companies = gameCompanies;
+        entry.developer = (saveEntry._meta && saveEntry._meta.developer) || r.developer || gameCompanies[0];
+      }
       entry.tmdbId = null;
       entry.season = null;
       entry.seasonName = null;
@@ -813,6 +820,9 @@ document.getElementById('btn-add').addEventListener('click', function () {
       if (saveEntry._meta) {
         if (saveEntry._meta.backdrop) entry.backdrop = saveEntry._meta.backdrop;
         if (saveEntry._meta.director) entry.director = saveEntry._meta.director;
+        if (saveEntry._meta.collection) entry.collection = saveEntry._meta.collection;
+        if (saveEntry._meta.collectionId) entry.collectionId = saveEntry._meta.collectionId;
+        if (Array.isArray(saveEntry._meta.countries) && saveEntry._meta.countries.length) entry.countries = saveEntry._meta.countries;
       }
     }
 
@@ -848,11 +858,11 @@ document.getElementById('btn-add').addEventListener('click', function () {
   }
 
   if (state.pre) {
-    state.pre.then(function (x) { saveEntry(x[0], x[1]); })
+    state.pre.then(function (x) { saveEntry._meta = x[2] || null; saveEntry(x[0], x[1]); })
       .catch(function () { saveEntry(r.type === 'game' ? 0 : r.type === 'movie' ? 90 : 30 * ((s && s.episodeCount) || 1), r.genres || []); });
   } else if (r.type === 'game' && r.igdbId) {
     AppIGDB.getGameDetails(r.igdbId)
-      .then(function (details) { saveEntry(0, details.genres); })
+      .then(function (details) { saveEntry._meta = details; saveEntry(0, details.genres); })
       .catch(function () { saveEntry(0, r.genres || []); });
   } else if (r.type === 'game') {
     saveEntry(0, r.genres || []);
@@ -864,9 +874,10 @@ document.getElementById('btn-add').addEventListener('click', function () {
     var epCount = s.episodeCount || 1;
     Promise.all([
       AppTMDB.getSeasonRuntime(r.tmdbId, s.seasonNumber),
-      AppTMDB.getSeriesGenres(r.tmdbId)
+      AppTMDB.getSeriesDetails(r.tmdbId)
     ]).then(function (results) {
-      saveEntry(results[0] * epCount, results[1]);
+      saveEntry._meta = results[1];
+      saveEntry(results[0] * epCount, results[1].genres);
     }).catch(function () {
       saveEntry(30 * epCount, []);
     });

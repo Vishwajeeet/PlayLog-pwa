@@ -2,46 +2,6 @@
 (function (window, document) {
   'use strict';
 
-  var VT_ENTRY_KEY = 'pl-vt-entry';
-  var VT_PL_KEY = 'pl-vt-pl';
-
-  function safeSession(action, key, val) {
-    try {
-      if (action === 'set') sessionStorage.setItem(key, val);
-      else if (action === 'get') return sessionStorage.getItem(key);
-      else if (action === 'del') sessionStorage.removeItem(key);
-    } catch (e) {}
-    return null;
-  }
-
-  function markVT(el, className, key, val) {
-    document.querySelectorAll('.' + className).forEach(function (n) { n.classList.remove(className); });
-    if (el) el.classList.add(className);
-    if (key && val != null) safeSession('set', key, String(val));
-  }
-
-  // #4: Shared-element page transition hooks
-  function prepEntryTransition(el, entryId) {
-    markVT(el, 'vt-hero-poster', VT_ENTRY_KEY, entryId);
-  }
-  function prepPlaylistTransition(el, playlistId) {
-    markVT(el, 'vt-hero-playlist', VT_PL_KEY, playlistId);
-  }
-  function consumeEntryTransition(targetEl, currentEntryId) {
-    var saved = safeSession('get', VT_ENTRY_KEY);
-    if (saved && targetEl && String(saved) === String(currentEntryId)) {
-      targetEl.classList.add('vt-hero-poster');
-    }
-    safeSession('del', VT_ENTRY_KEY);
-  }
-  function consumePlaylistTransition(targetEl, currentPlaylistId) {
-    var saved = safeSession('get', VT_PL_KEY);
-    if (saved && targetEl && String(saved) === String(currentPlaylistId)) {
-      targetEl.classList.add('vt-hero-playlist');
-    }
-    safeSession('del', VT_PL_KEY);
-  }
-
   // #20: Lightweight poster decode bloom (NO MutationObserver — zero runtime thrash!)
   function markImgBloom(img) {
     if (!img || img.dataset.bloomBound) return;
@@ -216,10 +176,6 @@
   }
 
   window.PlaylogTrialUX = {
-    prepEntryTransition: prepEntryTransition,
-    prepPlaylistTransition: prepPlaylistTransition,
-    consumeEntryTransition: consumeEntryTransition,
-    consumePlaylistTransition: consumePlaylistTransition,
     applyEntryWash: applyEntryWash,
     attachRatingDial: attachRatingDial,
     bindPullToShuffle: bindPullToShuffle,

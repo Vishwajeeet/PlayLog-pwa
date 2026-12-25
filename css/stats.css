@@ -1055,3 +1055,226 @@ button.st-chip:hover { border-color: var(--vz, var(--accent)); }
   gap: 12px;
 }
 .st-loading .skeleton { border-radius: 16px; }
+
+/* ===== Personal Stats Modules (Compact Scratch Map, Real Franchises, Studios, Tier List, Receipt) ===== */
+
+/* #2 Compact Heated Release-Year Scratch Map (hover preview) */
+.st-yearmap-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.st-yr-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--vz, var(--accent)) 40%, transparent);
+  background: color-mix(in srgb, var(--vz, var(--accent)) 18%, transparent);
+  color: var(--text-primary);
+  font: 700 10.5px Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.st-yr-sm small {
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.78;
+}
+.st-yr-sm.lvl-1 { background: color-mix(in srgb, var(--vz, var(--accent)) 16%, transparent); }
+.st-yr-sm.lvl-2 { background: color-mix(in srgb, var(--vz, var(--accent)) 34%, transparent); }
+.st-yr-sm.lvl-3 { background: color-mix(in srgb, var(--vz, var(--accent)) 62%, transparent); color: var(--vz-ink, #0b0d10); border-color: transparent; }
+.st-yr-sm.lvl-4 { background: var(--vz, var(--accent)); color: var(--vz-ink, #0b0d10); border-color: transparent; }
+.st-yr-sm:hover,
+.st-yr-sm:focus-visible,
+.st-yr-sm.is-active {
+  transform: translateY(-1px) scale(1.04);
+  filter: brightness(1.08);
+  outline: none;
+}
+.st-yr-hover {
+  margin-top: 9px;
+  padding: 7px 11px;
+  min-height: 32px;
+  border-radius: 10px;
+  background: var(--bg-card-2);
+  border: 1px solid var(--card-border, rgba(128, 128, 128, 0.16));
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.st-yr-hover b { color: var(--vz, var(--accent)); font-variant-numeric: tabular-nums; }
+.st-yr-hover span { color: var(--text-primary); }
+
+/* #14 Franchises & #21 Game Companies */
+.st-company-row {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--card-border, rgba(128, 128, 128, 0.14));
+  background: var(--bg-card-2);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.st-company-row:hover { border-color: var(--vz, var(--accent)); }
+.st-company-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.st-company-top b {
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-company-top span {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.st-company-bar {
+  display: flex;
+  height: 7px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.16);
+}
+.st-company-bar i { display: block; height: 100%; transition: width 0.25s ease; }
+.st-sync-btn {
+  border: 1px solid color-mix(in srgb, var(--vz, var(--accent)) 45%, transparent);
+  background: color-mix(in srgb, var(--vz, var(--accent)) 12%, transparent);
+  color: var(--vz, var(--accent));
+  border-radius: 999px;
+  padding: 4px 11px;
+  font: 700 11px Inter, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.st-sync-btn:hover { background: color-mix(in srgb, var(--vz, var(--accent)) 22%, transparent); }
+.st-sync-btn:disabled { opacity: 0.55; cursor: wait; }
+
+/* Tier List & Pocket Index Card Export Grid */
+.st-export-grid {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.st-export-grid[hidden] { display: none; }
+@media (min-width: 760px) {
+  .st-export-grid { grid-template-columns: 1fr 1fr; align-items: start; }
+}
+.st-mini-studio {
+  margin-top: 0;
+  display: grid;
+  gap: 12px;
+}
+.st-mini-studio .st-wrapped-head { margin-bottom: 0; }
+.st-mini-actions {
+  display: grid;
+  gap: 8px;
+}
+.st-mini-actions .st-btn-gen { width: 100%; }
+.st-mini-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+.st-mini-preview[hidden] { display: none; }
+.st-canvas-wide { width: min(100%, 340px); }
+
+/* SVG Monthly Activity Line Chart */
+.st-line-wrap {
+  width: 100%;
+  min-width: 0;
+}
+.st-line-svg {
+  display: block;
+  width: 100%;
+  height: 132px;
+  overflow: visible;
+}
+.st-line-base { stroke: rgba(128, 128, 128, 0.24); stroke-width: 1; }
+.st-line-path {
+  fill: none;
+  stroke: var(--vz, var(--accent));
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.st-line-area { pointer-events: none; }
+.st-line-guide { stroke: var(--vz, var(--accent)); stroke-opacity: 0; stroke-dasharray: 3 3; stroke-width: 1; transition: stroke-opacity 0.14s ease; }
+.st-line-dot {
+  fill: var(--bg-card);
+  stroke: var(--vz, var(--accent));
+  stroke-width: 2.2;
+  transition: r 0.14s ease, fill 0.14s ease;
+}
+.st-line-val { fill: var(--text-primary); font: 700 10px Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.st-line-lbl { fill: var(--text-muted); font: 600 10px Inter, sans-serif; }
+.st-line-hit { fill: transparent; cursor: pointer; }
+.st-line-pt.is-live { cursor: pointer; }
+.st-line-pt.is-live:hover .st-line-guide,
+.st-line-pt.is-live:focus .st-line-guide { stroke-opacity: 0.45; }
+.st-line-pt.is-live:hover .st-line-dot,
+.st-line-pt.is-live:focus .st-line-dot { fill: var(--vz, var(--accent)); r: 5.5; }
+.st-line-pt:focus { outline: none; }
+
+/* Games Top Reviews */
+.st-review-item {
+  background: var(--bg-card-2);
+  border: 1px solid var(--card-border, rgba(128, 128, 128, 0.14));
+}
+.st-review-score {
+  color: var(--vz, var(--accent)) !important;
+  font-weight: 700;
+  font-size: 11px !important;
+  white-space: nowrap;
+}
+.st-review-quote {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-style: italic;
+  font-size: 12px;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+
+/* Missing / Remaining entries inside Franchise drill-down modal */
+.st-drill-sec-lbl {
+  margin: 8px 2px 2px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.st-drill-missing {
+  opacity: 0.72;
+  border: 1px dashed rgba(128, 128, 128, 0.28);
+  background: transparent;
+}
+.st-drill-missing .st-drill-thumb {
+  height: 40px;
+  font-size: 13px;
+  color: var(--text-muted);
+}

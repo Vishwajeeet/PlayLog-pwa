@@ -75,11 +75,19 @@ window.AppTMDB = {
       .then(function(data) {
         var crew = (data.credits && data.credits.crew) || [];
         var dir = crew.filter(function(c) { return c.job === 'Director'; })[0];
+        var countries = (data.production_countries || [])
+          .map(function(c) { return c && (c.name || c.iso_3166_1); })
+          .filter(Boolean).slice(0, 3);
         return {
           runtime: data.runtime || 90,
           genres: (data.genres || []).map(function(g) { return g.name; }),
           backdrop: data.backdrop_path || null,
-          director: dir && dir.name ? dir.name : null
+          director: dir && dir.name ? dir.name : null,
+          collection: data.belongs_to_collection && data.belongs_to_collection.name
+            ? data.belongs_to_collection.name : null,
+          collectionId: data.belongs_to_collection && data.belongs_to_collection.id
+            ? data.belongs_to_collection.id : null,
+          countries: countries
         };
       });
   },
@@ -133,6 +141,19 @@ window.AppTMDB = {
           return g.name;
         });
       });
+  },
+
+  getSeriesDetails: function(tmdbId) {
+    return this._fetchTV(tmdbId).then(function(data) {
+      var countries = (data.production_countries && data.production_countries.length)
+        ? data.production_countries.map(function(c) { return c && (c.name || c.iso_3166_1); }).filter(Boolean).slice(0, 3)
+        : (data.origin_country || []).slice(0, 3);
+      return {
+        genres: (data.genres || []).map(function(g) { return g.name; }),
+        countries: countries,
+        backdrop: data.backdrop_path || null
+      };
+    });
   }
 
 };
