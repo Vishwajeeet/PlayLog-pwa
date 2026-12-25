@@ -1,6 +1,6 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); }, esc = AppUtils.esc;
-  var uid, BOOKS = [], DESC_PENDING = {}, shelf = null, viewMode = localStorage.getItem('pl-books-view') === 'list' ? 'list' : 'grid';
+  var uid, BOOKS = [], DESC_PENDING = {}, shelf = null, viewMode = (function () { var v = localStorage.getItem('pl-books-view'); return (v === 'list' || v === 'shelf') ? v : 'grid'; })();
   var suppressBookTileClick = false, suppressBookTileTimer = null;
   var suppressSeriesTileClick = false, suppressSeriesTileTimer = null;
   var seriesBackfillPending = null, booksListener = null;
@@ -416,6 +416,28 @@
     if (shelfHeading) shelfHeading.textContent = shelfTitle + ' (' + l.length + ')';
     var grid = $('bk-grid');
     grid.classList.toggle('is-list', viewMode === 'list');
+    grid.classList.toggle('is-shelf', viewMode === 'shelf');
+    if (viewMode === 'shelf') {
+      var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+      grid.innerHTML = l.map(function (b) {
+        var pages = Number(b.pages) || 260;
+        var sw = Math.max(32, Math.min(58, Math.round(28 + pages / 20)));
+        var sh = 196 + ((Math.abs((b.title || '').length * 13 + pages) % 30));
+        var col = window.PlaylogTrialUX ? PlaylogTrialUX.spineColor(b.title, isDark) : '#2d4059';
+        var coverUrl = src(b.poster);
+        var badge = (b.bookStatus === 'read' && b.bookRating) ? ('★' + Number(b.bookRating)) : '';
+        return '<button type="button" class="bk-spine" data-id="' + esc(b.id) + '" style="--spine-w:' + sw + 'px;--spine-h:' + sh + 'px;--spine-bg:' + col + '" title="' + esc(b.title + (b.author ? ' — ' + b.author : '')) + '">' +
+          (coverUrl ? '<img class="bk-spine-art" src="' + esc(coverUrl) + '" alt="" loading="lazy" decoding="async"><span class="bk-spine-scrim" aria-hidden="true"></span>' : '') +
+          (coverUrl ? '<img class="bk-spine-crest" src="' + esc(coverUrl) + '" alt="" loading="lazy" decoding="async">' : '') +
+          '<span class="bk-spine-title">' + esc(b.title) + '</span>' +
+          (badge ? '<span class="bk-spine-badge">' + esc(badge) + '</span>' : '') +
+        '</button>';
+      }).join('') || '<p class="text-sm text-muted" style="padding:18px;width:100%;text-align:center">No books on this shelf yet.</p>';
+      $('bk-view').querySelectorAll('[data-view]').forEach(function (button) {
+        button.classList.toggle('active', button.dataset.view === viewMode);
+      });
+      return;
+    }
     var groups = Object.create(null), items = [];
     l.forEach(function (book) {
       var name = (book.seriesName || '').trim(), key = name.toLowerCase();
@@ -1140,7 +1162,7 @@
 
   /* ---------- wiring ---------- */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('.bk-tile[data-id], .bk-now-item[data-id]');
+    var t = e.target.closest('.bk-tile[data-id], .bk-now-item[data-id], .bk-spine[data-id]');
     if (t) {
       if (suppressBookTileClick) { e.preventDefault(); e.stopPropagation(); suppressBookTileClick = false; clearTimeout(suppressBookTileTimer); return; }
       var b = BOOKS.filter(function (x) { return x.id === t.dataset.id; })[0]; if (b) detail(b);

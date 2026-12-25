@@ -68,12 +68,17 @@
   var DRIFT_CAP_H = 76;
   var CAP_FLOOR = 1.6;
   var driftBottom = null;
+  var driftBottomCanvas = null;
+  var driftBottomCtx = null;
+  var driftBottomDirty = true;
+  var driftBottomLight = null;
   var driftCap = null;
   var driftCapCanvas = null;
   var driftCapCtx = null;
   var driftCapEl = null;
   var driftCapPos = null;
   var driftCapDpr = 1;
+  var touchMoveBound = false;
   var driftFrameCount = 0;
   var driftPuffs = [];
   var capPuffs = [];
@@ -86,6 +91,117 @@
   var hoverCooldownUntil = 0;
   var capAnimId = null;
   var capLastTs = 0;
+  var seasonalCapCanvas = null;
+  var seasonalCapCtx = null;
+  var seasonalCapPos = null;
+  var seasonalCapEl = null;
+  var seasonalFrameTick = 0;
+  var seasonalItems = [];
+
+  function clearSeasonalCap() {
+    seasonalItems = [];
+    seasonalCapPos = null;
+    seasonalCapEl = null;
+    if (seasonalCapCanvas) seasonalCapCanvas.style.display = 'none';
+  }
+
+  function ensureSeasonalCap(mode) {
+    if (!isSnowDriftPage() || (mode !== 'petals' && mode !== 'rain')) {
+      clearSeasonalCap();
+      return null;
+    }
+    seasonalFrameTick++;
+    // Only query DOM/layout when missing or every ~90 frames (zero forced layout thrash!)
+    if (!seasonalCapPos || !seasonalCapEl || !seasonalCapEl.isConnected || seasonalFrameTick % 90 === 0) {
+      var el = document.querySelector('.stat-strip');
+      if (!el) { clearSeasonalCap(); return null; }
+      var r = el.getBoundingClientRect();
+      if (r.width < 120 || r.height < 24) { clearSeasonalCap(); return null; }
+      if (!seasonalCapCanvas) {
+        seasonalCapCanvas = document.createElement('canvas');
+        seasonalCapCanvas.id = 'seasonal-cap-canvas';
+        seasonalCapCanvas.setAttribute('aria-hidden', 'true');
+        seasonalCapCanvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:4;';
+        document.body.appendChild(seasonalCapCanvas);
+        seasonalCapCtx = seasonalCapCanvas.getContext('2d');
+        window.addEventListener('resize', function () { seasonalCapPos = null; }, { passive: true });
+      }
+      var docLeft = r.left + window.scrollX + 10;
+      var docTop = r.top + window.scrollY;
+      var w = Math.max(80, Math.round(r.width - 20));
+      var h = 28;
+      if (!seasonalCapPos || Math.abs(docLeft - seasonalCapPos.left) > 0.5 || Math.abs(docTop - seasonalCapPos.top) > 0.5 || w !== seasonalCapPos.width || seasonalCapCanvas.style.display !== 'block') {
+        seasonalCapCanvas.style.display = 'block';
+        seasonalCapCanvas.style.left = docLeft + 'px';
+        seasonalCapCanvas.style.top = (docTop - h + 4) + 'px';
+        seasonalCapCanvas.style.width = w + 'px';
+        seasonalCapCanvas.style.height = h + 'px';
+        seasonalCapCanvas.width = w;
+        seasonalCapCanvas.height = h;
+        seasonalCapPos = { left: docLeft, top: docTop, width: w, height: h };
+      }
+      seasonalCapEl = el;
+    }
+    if (!seasonalItems.length) {
+      var n = mode === 'petals' ? 9 : 7;
+      for (var i = 0; i < n; i++) {
+        seasonalItems.push(mode === 'petals'
+          ? { u: 0.08 + Math.random() * 0.84, rot: (Math.random() - 0.5) * 1.4, phase: Math.random() * 6.28, sz: 4.2 + Math.random() * 2.4, lift: 0 }
+          : { u: 0.06 + Math.random() * 0.88, r: 1, maxR: 6 + Math.random() * 5, a: Math.random() * 0.7, speed: 0.04 + Math.random() * 0.03 });
+      }
+    }
+    return seasonalCapPos;
+  }
+
+  function drawSeasonalCap(mode, isLight) {
+    var pos = ensureSeasonalCap(mode);
+    if (!pos || !seasonalCapCtx) return;
+    var ctx = seasonalCapCtx, w = pos.width, h = pos.height;
+    ctx.clearRect(0, 0, w, h);
+    if (mode === 'petals') {
+      ctx.fillStyle = isLight ? 'rgba(205, 92, 128, 0.72)' : 'rgba(244, 174, 198, 0.85)';
+      for (var i = 0; i < seasonalItems.length; i++) {
+        var pt = seasonalItems[i];
+        pt.phase += 0.045;
+        if (Math.random() < 0.002 && pt.lift === 0) pt.lift = 0.01;
+        if (pt.lift > 0) {
+          pt.lift += 0.035;
+          if (pt.lift >= 1) { pt.lift = 0; pt.u = 0.08 + Math.random() * 0.84; }
+        }
+        var px = pt.u * w + Math.sin(pt.phase) * (pt.lift ? 14 * pt.lift : 1.5);
+        var py = h - 4 - pt.lift * 20;
+        ctx.save();
+        ctx.globalAlpha = 1 - pt.lift * 0.9;
+        ctx.translate(px, py);
+        ctx.rotate(pt.rot + Math.sin(pt.phase) * 0.14);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pt.sz, pt.sz * 0.54, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (mode === 'rain') {
+      var grad = ctx.createLinearGradient(0, h - 5, 0, h);
+      grad.addColorStop(0, 'rgba(170, 215, 205, 0)');
+      grad.addColorStop(1, isLight ? 'rgba(60, 110, 96, 0.28)' : 'rgba(165, 215, 200, 0.36)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, h - 5, w, 5);
+      ctx.strokeStyle = isLight ? 'rgba(55, 108, 92, 0.52)' : 'rgba(175, 222, 208, 0.62)';
+      ctx.lineWidth = 1;
+      for (var j = 0; j < seasonalItems.length; j++) {
+        var rd = seasonalItems[j];
+        rd.r += rd.speed * 2.2;
+        if (rd.r >= rd.maxR) {
+          rd.r = 1;
+          rd.u = 0.06 + Math.random() * 0.88;
+        }
+        ctx.globalAlpha = Math.max(0, 0.65 * (1 - rd.r / rd.maxR));
+        ctx.beginPath();
+        ctx.ellipse(rd.u * w, h - 3, rd.r, Math.max(1, rd.r * 0.26), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
 
   function isSnowDriftPage() {
     var p = (window.location.pathname || '').toLowerCase();
@@ -109,6 +225,7 @@
     hoverState = null;
     hoverCooldownUntil = 0;
     driftBottom = null;
+    driftBottomDirty = true;
     driftCap = null;
     driftPuffs = [];
     capPuffs = [];
@@ -125,7 +242,7 @@
       clearSnowDrifts();
       return;
     }
-    var bins = window.innerWidth < 600 ? 72 : 112;
+    var bins = window.innerWidth < 600 ? 60 : 84;
     DRIFT_BINS = bins;
     driftBottom = new Float32Array(bins);
     driftCap = new Float32Array(bins);
@@ -272,23 +389,18 @@
       ctx.arc(-r * 0.11, -r * 0.12, r * 0.89, 0, Math.PI * 2);
       ctx.fillStyle = fillCol;
       ctx.fill();
-      // Rotating snow dimples so rolling reads physically
+      // Rotating snow dimples (clamped inside sphere — zero ctx.clip() mask allocation!)
       if (specks && r >= 4) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.rotate(angle || 0);
+        var ang = angle || 0;
         ctx.fillStyle = dimpleCol;
         for (var sp = 0; sp < specks.length; sp++) {
           var s = specks[sp];
-          var px = Math.cos(s.a) * s.d * r;
-          var py = Math.sin(s.a) * s.d * r;
+          var px = Math.cos(s.a + ang) * s.d * r;
+          var py = Math.sin(s.a + ang) * s.d * r;
           ctx.beginPath();
           ctx.arc(px, py, Math.max(0.7, r * s.s), 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.restore();
       }
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -460,7 +572,7 @@
     var docLeft = r.left + window.scrollX + 8;
     var docTop = r.top + window.scrollY;
     var w = Math.max(80, Math.round(r.width - 16));
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     var c = ensureCapCanvas();
     var bw = Math.round(w * dpr);
     var bh = Math.round(DRIFT_CAP_H * dpr);
@@ -635,8 +747,18 @@
     scheduleCapDraw();
   }
 
-  function advanceCapState(state, clientX, r, w) {
-    var rawU = Math.min(0.98, Math.max(0.02, (clientX - (r.left + 8)) / Math.max(1, w)));
+  function setTouchMoveGuard(active) {
+    if (active && !touchMoveBound) {
+      touchMoveBound = true;
+      window.addEventListener('touchmove', onSnowTouchMove, { passive: false });
+    } else if (!active && touchMoveBound) {
+      touchMoveBound = false;
+      window.removeEventListener('touchmove', onSnowTouchMove);
+    }
+  }
+
+  function advanceCapState(state, clientX, capLeft, w) {
+    var rawU = Math.min(0.98, Math.max(0.02, (clientX - capLeft) / Math.max(1, w)));
     var prevU = state.lastU;
     var dxPx = clientX - state.lastX;
     var now = performance.now();
@@ -687,32 +809,39 @@
     scheduleCapDraw();
   }
 
+  function getCachedCapViewport() {
+    if (!driftCapPos || !driftCapEl || !driftCapEl.isConnected) return null;
+    return {
+      left: driftCapPos.left - window.scrollX,
+      top: driftCapPos.top - window.scrollY,
+      width: driftCapPos.width
+    };
+  }
+
   function onSnowPointerDown(e) {
     if (currentParticleMode !== 'snow' || !isSnowDriftPage() || !driftBottom) return;
     if (e.pointerType !== 'touch') return; // mouse/pen work directly on hover
 
-    if (driftCapEl && driftCapEl.isConnected && driftCapPos) {
-      var r = driftCapEl.getBoundingClientRect();
-      if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 52 && e.clientY <= r.top + 24) {
-        var w = driftCapPos.width;
-        var u = Math.min(0.98, Math.max(0.02, (e.clientX - (r.left + 8)) / Math.max(1, w)));
-        dragState = {
-          id: e.pointerId,
-          type: e.pointerType,
-          mode: 'cap',
-          startX: e.clientX,
-          startY: e.clientY,
-          lastX: e.clientX,
-          lastU: u,
-          lastTime: performance.now(),
-          accumPx: 0,
-          pendingArea: 0,
-          velPxMs: 0,
-          locked: false,
-          ball: findNearestSnowBall(u, w)
-        };
-        return;
-      }
+    var vp = getCachedCapViewport();
+    if (vp && e.clientX >= vp.left - 16 && e.clientX <= vp.left + vp.width + 16 && e.clientY >= vp.top - 52 && e.clientY <= vp.top + 24) {
+      var u = Math.min(0.98, Math.max(0.02, (e.clientX - vp.left) / Math.max(1, vp.width)));
+      dragState = {
+        id: e.pointerId,
+        type: e.pointerType,
+        mode: 'cap',
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        lastU: u,
+        lastTime: performance.now(),
+        accumPx: 0,
+        pendingArea: 0,
+        velPxMs: 0,
+        locked: false,
+        ball: findNearestSnowBall(u, vp.width)
+      };
+      setTouchMoveGuard(true);
+      return;
     }
 
     if (e.clientY > window.innerHeight - 76) {
@@ -729,21 +858,16 @@
   }
 
   function onSnowPointerMove(e) {
-    if (currentParticleMode !== 'snow' || !isSnowDriftPage()) { dragState = null; hoverState = null; return; }
+    if (currentParticleMode !== 'snow' || !isSnowDriftPage()) { dragState = null; hoverState = null; setTouchMoveGuard(false); return; }
 
-    // Mouse / pen hover-to-roll (no click required)
+    // Mouse / pen hover-to-roll (ZERO getBoundingClientRect calls!)
     if (e.pointerType !== 'touch') {
-      var inCap = false;
-      var capRect = null;
-      if (driftCapEl && driftCapEl.isConnected && driftCapPos) {
-        capRect = driftCapEl.getBoundingClientRect();
-        inCap = (e.clientX >= capRect.left - 8 && e.clientX <= capRect.right + 8 && e.clientY >= capRect.top - 52 && e.clientY <= capRect.top + 24);
-      }
+      var vp = getCachedCapViewport();
+      var inCap = !!(vp && e.clientX >= vp.left - 16 && e.clientX <= vp.left + vp.width + 16 && e.clientY >= vp.top - 52 && e.clientY <= vp.top + 24);
       if (inCap) {
         if (performance.now() < hoverCooldownUntil) return;
-        var wCap = driftCapPos.width;
         if (!hoverState || hoverState.mode !== 'cap') {
-          var u0 = Math.min(0.98, Math.max(0.02, (e.clientX - (capRect.left + 8)) / Math.max(1, wCap)));
+          var u0 = Math.min(0.98, Math.max(0.02, (e.clientX - vp.left) / Math.max(1, vp.width)));
           hoverState = {
             mode: 'cap',
             lastX: e.clientX,
@@ -752,11 +876,11 @@
             accumPx: 0,
             pendingArea: 0,
             velPxMs: 0,
-            ball: findNearestSnowBall(u0, wCap)
+            ball: findNearestSnowBall(u0, vp.width)
           };
           return;
         }
-        advanceCapState(hoverState, e.clientX, capRect, wCap);
+        advanceCapState(hoverState, e.clientX, vp.left, vp.width);
         return;
       }
       if (e.clientY > window.innerHeight - 76) {
@@ -767,6 +891,7 @@
         }
         if (Math.abs(e.clientX - hoverState.lastX) > 1.5) {
           plowBottomBank(hoverState.lastX, e.clientX);
+          driftBottomDirty = true;
           hoverState.lastX = e.clientX;
         }
         return;
@@ -786,32 +911,36 @@
     if (!dragState.locked) {
       if (Math.abs(dyTotal) > 8 && Math.abs(dyTotal) > Math.abs(dxTotal) * 1.15) {
         dragState = null;
+        setTouchMoveGuard(false);
         return;
       }
       if (Math.abs(dxTotal) < 6 || Math.abs(dxTotal) < Math.abs(dyTotal) * 0.9) return;
       dragState.locked = true;
       dragState.lastX = e.clientX;
       dragState.lastTime = performance.now();
-      if (dragState.mode === 'cap' && driftCapEl && driftCapPos) {
-        var lr0 = driftCapEl.getBoundingClientRect();
-        dragState.lastU = Math.min(0.98, Math.max(0.02, (e.clientX - (lr0.left + 8)) / Math.max(1, driftCapPos.width)));
+      var vp0 = getCachedCapViewport();
+      if (dragState.mode === 'cap' && vp0) {
+        dragState.lastU = Math.min(0.98, Math.max(0.02, (e.clientX - vp0.left) / Math.max(1, vp0.width)));
       }
     }
 
     if (dragState.mode === 'bottom') {
       plowBottomBank(dragState.lastX, e.clientX);
+      driftBottomDirty = true;
       dragState.lastX = e.clientX;
       return;
     }
 
-    if (!driftCapEl || !driftCapEl.isConnected || !driftCapPos) return;
-    advanceCapState(dragState, e.clientX, driftCapEl.getBoundingClientRect(), driftCapPos.width);
+    var vp2 = getCachedCapViewport();
+    if (!vp2) return;
+    advanceCapState(dragState, e.clientX, vp2.left, vp2.width);
   }
 
   function onSnowPointerUp(e) {
     if (!dragState || e.pointerId !== dragState.id) return;
     if (dragState.locked) releaseCapBall(dragState);
     dragState = null;
+    setTouchMoveGuard(false);
   }
 
   function onSnowPointerLeave() {
@@ -835,7 +964,6 @@
       window.addEventListener('pointerup', onSnowPointerUp, { passive: true });
       window.addEventListener('pointercancel', onSnowPointerUp, { passive: true });
       document.addEventListener('pointerleave', onSnowPointerLeave, { passive: true });
-      window.addEventListener('touchmove', onSnowTouchMove, { passive: false });
     } else if (!active && snowListenersBound) {
       snowListenersBound = false;
       window.removeEventListener('pointerdown', onSnowPointerDown);
@@ -843,7 +971,7 @@
       window.removeEventListener('pointerup', onSnowPointerUp);
       window.removeEventListener('pointercancel', onSnowPointerUp);
       document.removeEventListener('pointerleave', onSnowPointerLeave);
-      window.removeEventListener('touchmove', onSnowTouchMove);
+      setTouchMoveGuard(false);
     }
   }
 
@@ -1253,6 +1381,7 @@
 
     particleCanvas.style.display = 'block';
     resizeCanvas();
+    clearSeasonalCap();
     if (mode === 'snow' && isSnowDriftPage()) resetDrifts();
     else clearSnowDrifts();
     createParticles(mode);
@@ -1284,6 +1413,7 @@
     }
     particles = [];
     clearSnowDrifts();
+    clearSeasonalCap();
     currentParticleMode = null;
   }
 
@@ -1410,6 +1540,7 @@
           if (driftBottom) {
             var bi = Math.min(DRIFT_BINS - 1, Math.max(0, Math.floor((p.x / Math.max(1, w)) * DRIFT_BINS)));
             driftBottom[bi] = Math.min(42, driftBottom[bi] + 1.2);
+            driftBottomDirty = true;
           }
           p.y = -8;
           p.x = Math.random() * w;
@@ -1535,44 +1666,66 @@
     }
     particleCtx.globalAlpha = 1;
 
+    // #19: Subtle seasonal .stat-strip cap effects for Sakura & Kyoto (Homepage ONLY)
+    if ((currentParticleMode === 'petals' || currentParticleMode === 'rain') && isSnowDriftPage()) {
+      drawSeasonalCap(currentParticleMode, isLight);
+    } else if (seasonalCapCanvas && seasonalCapCanvas.style.display !== 'none') {
+      clearSeasonalCap();
+    }
+
     // Render crisp, matte, continuously accumulating interactive snowdrifts (Homepage ONLY)
     if (currentParticleMode === 'snow' && isSnowDriftPage() && driftBottom && driftCap) {
       driftFrameCount++;
-      var capRefilled = false;
-      // Steady gentle refill so cleared spots keep piling back up
-      for (var d = 0; d < 2; d++) {
-        var rbi = Math.floor(Math.random() * DRIFT_BINS);
-        if (driftBottom[rbi] < 24) driftBottom[rbi] += 0.22;
-        var rci = Math.floor(Math.random() * DRIFT_BINS);
-        var edgeBias = Math.min(1, rci / 5, (DRIFT_BINS - 1 - rci) / 5);
-        var centerBias = 1 - Math.abs((rci / (DRIFT_BINS - 1)) * 2 - 1);
-        var capTarget = (5.5 + centerBias * 12) * edgeBias;
-        if (driftCap[rci] < capTarget) {
-          driftCap[rci] += 0.22;
-          capRefilled = true;
-        }
-      }
-      relaxDrift(driftBottom, 42);
-
-      // Re-sync anchor only if missing or layout changed — zero scroll jitter
-      if (!driftCapEl || !driftCapEl.isConnected || driftFrameCount % 20 === 0) {
+      // Re-sync anchor only if missing, disconnected, or every ~90 frames (no forced reflow!)
+      if (!driftCapEl || !driftCapEl.isConnected || driftFrameCount % 90 === 0) {
         syncCapCanvasPos();
-        capRefilled = true;
-      } else if (driftCapEl && driftCapPos) {
-        var lr = driftCapEl.getBoundingClientRect();
-        var nTop = lr.top + window.scrollY;
-        var nW = Math.max(80, Math.round(lr.width - 16));
-        if (Math.abs(nTop - driftCapPos.top) > 2 || Math.abs(nW - driftCapPos.width) > 2) {
-          syncCapCanvasPos();
-          capRefilled = true;
+      }
+      // Steady gentle refill (~12Hz) without waking the 60/120Hz interactive cap loop!
+      var capRefilled = false;
+      if (driftFrameCount % 3 === 0) {
+        for (var d = 0; d < 2; d++) {
+          var rbi = Math.floor(Math.random() * DRIFT_BINS);
+          if (driftBottom[rbi] < 24) { driftBottom[rbi] += 0.35; driftBottomDirty = true; }
+          var rci = Math.floor(Math.random() * DRIFT_BINS);
+          var edgeBias = Math.min(1, rci / 5, (DRIFT_BINS - 1 - rci) / 5);
+          var centerBias = 1 - Math.abs((rci / (DRIFT_BINS - 1)) * 2 - 1);
+          var capTarget = (5.5 + centerBias * 12) * edgeBias;
+          if (driftCap[rci] < capTarget) {
+            driftCap[rci] += 0.35;
+            capRefilled = true;
+          }
         }
+        if (relaxDrift(driftBottom, 42)) driftBottomDirty = true;
       }
 
       var scale = w / Math.max(1, window.innerWidth);
-      // Bottom viewport snow bank (fixed canvas, homepage only)
-      drawLayeredDrift(particleCtx, driftBottom, 0, h, w, scale, isLight, false);
-      // Schedule crisp DPR redraw on dedicated 60/120Hz cap loop
-      if (capRefilled) scheduleCapDraw();
+      var bH = Math.max(48, Math.round(52 * scale));
+      if (!driftBottomCanvas) {
+        driftBottomCanvas = document.createElement('canvas');
+        driftBottomCtx = driftBottomCanvas.getContext('2d');
+        driftBottomDirty = true;
+      }
+      if (driftBottomCanvas.width !== w || driftBottomCanvas.height !== bH || driftBottomLight !== isLight) {
+        driftBottomCanvas.width = w;
+        driftBottomCanvas.height = bH;
+        driftBottomLight = isLight;
+        driftBottomDirty = true;
+      }
+      if (driftBottomDirty && driftBottomCtx) {
+        driftBottomCtx.clearRect(0, 0, w, bH);
+        drawLayeredDrift(driftBottomCtx, driftBottom, 0, bH, w, scale, isLight, false);
+        driftBottomDirty = false;
+      }
+      // Single cached drawImage instead of 168 quadratic bezier curves per frame!
+      particleCtx.drawImage(driftBottomCanvas, 0, h - bH);
+
+      // Draw idle cap refill directly when interactive 60/120Hz loop is sleeping
+      if (capRefilled && !capAnimId && driftCapCanvas && driftCapCtx && driftCapCanvas.style.display !== 'none') {
+        var cw = driftCapPos ? driftCapPos.width : parseFloat(driftCapCanvas.style.width) || 300;
+        driftCapCtx.clearRect(0, 0, cw, DRIFT_CAP_H);
+        drawLayeredDrift(driftCapCtx, driftCap, 0, DRIFT_CAP_H - 1, cw, 1, isLight, true);
+        drawSnowBallAndMen(driftCapCtx, cw, DRIFT_CAP_H, isLight);
+      }
 
       // Subtle scattered snow puffs from bottom bank dragging
       for (var pf = driftPuffs.length - 1; pf >= 0; pf--) {

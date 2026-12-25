@@ -634,6 +634,12 @@
   function applyTabAccent() {
     var root = document.querySelector('.stats-page');
     if (!root) return;
+    if (document.documentElement.dataset.customAccent === '1') {
+      var custom = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#c9a84c';
+      root.style.setProperty('--vz', 'var(--accent, #c9a84c)');
+      root.style.setProperty('--vz-ink', pickContrastInk(custom));
+      return;
+    }
     var varName = ACTIVE_TAB === 'games' ? '--viz-games-accent' : ACTIVE_TAB === 'books' ? '--viz-books-accent' : ACTIVE_TAB === 'media' ? '--viz-media-accent' : '--accent';
     var fallback = ACTIVE_TAB === 'games' ? '#7c3aed' : ACTIVE_TAB === 'books' ? '#34b887' : '#c9a84c';
     root.style.setProperty('--vz', 'var(' + varName + ', ' + fallback + ')');
@@ -1251,7 +1257,7 @@
       bp.type = 'button';
       bp.className = 'type-pill';
       bp.dataset.tab = 'books';
-      bp.textContent = '📖 Books';
+      bp.textContent = 'Books';
       wrap.appendChild(bp);
       wrap.classList.add('has-3');
     }

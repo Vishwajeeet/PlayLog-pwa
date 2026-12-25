@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/css/animations.css">
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/books.css">
+  <link rel="stylesheet" href="/css/trial-ux.css">
   <script>(function(){var t=localStorage.getItem('pl-visual-theme')||'library';if(t==='classic')t='glass';document.documentElement.setAttribute('data-visual-theme',t);var m=localStorage.getItem('pl-theme')||'dark';if(m==='system')m=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=m;})()</script>
 </head>
 <body class="home-page books-page">
@@ -46,6 +47,7 @@
           <div class="toggle-pair bk-view" id="bk-view" aria-label="Library view">
             <button class="toggle-btn" type="button" data-view="grid" aria-label="Grid view" title="Grid view">▦</button>
             <button class="toggle-btn" type="button" data-view="list" aria-label="List view" title="List view">☰</button>
+            <button class="toggle-btn" type="button" data-view="shelf" aria-label="Bookshelf view" title="Bookshelf spines">▤</button>
           </div>
         </div>
       </div>
@@ -90,6 +92,7 @@
   <script src="/js/firebase-init.js"></script>
   <script src="/js/auth.js"></script>
   <script src="/js/utils.js"></script>
+  <script src="/js/trial-ux.js"></script>
   <script src="/js/firestore.js"></script>
   <script src="/js/trophies.js"></script>
   <script src="/js/account.js"></script>

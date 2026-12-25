@@ -1,0 +1,407 @@
+/* ============================================================================
+   Playlog Trial UI/UX Pack (Ideas #2, #4, #5, #6, #10, #11, #13, #15, #18, #19, #20)
+   Isolated in one file so every trial stays fast, clean & easy to keep/drop.
+   ============================================================================ */
+
+/* --- #4: Shared-Element Cross-Document View Transitions --- */
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.24s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-group(hero-poster),
+::view-transition-group(hero-playlist) {
+  animation-duration: 0.34s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(hero-poster),
+::view-transition-new(hero-poster),
+::view-transition-old(hero-playlist),
+::view-transition-new(hero-playlist) {
+  mix-blend-mode: normal;
+  border-radius: 16px;
+}
+.vt-hero-poster {
+  view-transition-name: hero-poster;
+}
+.vt-hero-playlist {
+  view-transition-name: hero-playlist;
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+}
+
+/* --- #20: Crisp Skeleton-to-Content Poster Bloom (zero observer overhead) --- */
+.poster-bloom {
+  opacity: 0;
+  transition: opacity 0.24s ease-out;
+}
+.poster-bloom.is-loaded {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .poster-bloom { opacity: 1; transition: none; }
+}
+
+/* --- #5: Magnetic Entry Color Wash --- */
+body.has-entry-wash::after {
+  background:
+    radial-gradient(880px 560px at 50% 8%, color-mix(in srgb, var(--entry-wash, var(--accent)) 28%, transparent), transparent 68%),
+    radial-gradient(720px 520px at 88% 44%, color-mix(in srgb, var(--entry-wash, var(--accent)) 14%, transparent), transparent 72%) !important;
+}
+body.has-entry-wash .detail-card {
+  border-color: color-mix(in srgb, var(--entry-wash, var(--accent)) 28%, var(--card-border, rgba(255,255,255,0.1)));
+}
+body.has-entry-wash .detail-poster {
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.58), 0 0 38px color-mix(in srgb, var(--entry-wash, var(--accent)) 26%, transparent);
+}
+
+/* --- #6: Pull-to-Shuffle Shelf Fan --- */
+.recent-item.is-fanning {
+  transition: none !important;
+  will-change: transform;
+}
+.recent-item.is-settling {
+  transition: transform 0.42s cubic-bezier(0.22, 1.25, 0.36, 1) !important;
+}
+
+/* --- #10: Tactile Rating Dial / Scrub Bar --- */
+.tx-dial-wrap {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border-radius: 16px;
+  background: var(--bg-card-2, rgba(255,255,255,0.05));
+  border: 1px solid var(--card-border, rgba(255,255,255,0.12));
+}
+.tx-dial-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.tx-dial-readout {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.tx-dial-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) var(--dial-pct, 0%), rgba(128,128,128,0.24) var(--dial-pct, 0%));
+  outline: none;
+  cursor: pointer;
+}
+.tx-dial-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--accent);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease;
+}
+.tx-dial-range:active::-webkit-slider-thumb { transform: scale(1.18); }
+.tx-dial-range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--accent);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.tx-dial-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 0 2px;
+  user-select: none;
+}
+
+/* --- #11: Graphic Hardcover Bookshelf Spines (Cover-Art Backed, Zero 3D Overhead) --- */
+.bk-view { grid-template-columns: repeat(3, 1fr) !important; }
+.bk-grid.is-shelf {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 6px;
+  padding: 24px 16px 20px;
+  border-radius: 18px;
+  contain: layout style;
+  background: linear-gradient(180deg, rgba(8, 6, 5, 0.34), rgba(8, 6, 5, 0.08) 88%, #5b3b24 88%, #734c2f 91%, #3d2514 96%, #24140a 100%);
+  border: 1px solid rgba(255, 224, 180, 0.14);
+  box-shadow: inset 0 -10px 18px rgba(0, 0, 0, 0.36);
+}
+html[data-theme="light"] .bk-grid.is-shelf {
+  background: linear-gradient(180deg, rgba(90, 60, 30, 0.06), rgba(90, 60, 30, 0.02) 88%, #c79a6b 88%, #d7ab7c 91%, #996d42 96%, #744f2d 100%);
+  box-shadow: inset 0 -8px 14px rgba(80, 50, 20, 0.16);
+}
+.bk-spine {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--spine-h, 210px);
+  width: var(--spine-w, 42px);
+  padding: 10px 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px 6px 2px 2px;
+  background-color: var(--spine-bg, #2e4057);
+  background-image:
+    linear-gradient(90deg, rgba(0,0,0,0.42) 0%, rgba(255,255,255,0.22) 16%, rgba(0,0,0,0.12) 22%, rgba(255,255,255,0.04) 55%, rgba(0,0,0,0.34) 88%, rgba(0,0,0,0.56) 100%),
+    linear-gradient(180deg, rgba(0,0,0,0.32), rgba(0,0,0,0.62));
+  color: #faf6ee;
+  cursor: pointer;
+  overflow: hidden;
+  contain: layout paint;
+  box-shadow: 3px 6px 12px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bk-spine-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.48;
+  pointer-events: none;
+}
+.bk-spine-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(0,0,0,0.56) 0%, rgba(255,255,255,0.18) 15%, rgba(0,0,0,0.22) 24%, rgba(0,0,0,0.38) 52%, rgba(0,0,0,0.58) 100%),
+    linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.18) 45%, rgba(0,0,0,0.72) 100%);
+  pointer-events: none;
+}
+.bk-spine::before,
+.bk-spine::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 2px;
+  z-index: 2;
+  background: linear-gradient(90deg, transparent, rgba(255, 222, 145, 0.78), transparent);
+  pointer-events: none;
+}
+.bk-spine::before { top: 6px; }
+.bk-spine::after { bottom: 28px; }
+.bk-spine:hover,
+.bk-spine:focus-visible {
+  transform: translateY(-10px);
+  z-index: 4;
+}
+.bk-spine-crest {
+  position: relative;
+  z-index: 2;
+  width: calc(100% - 6px);
+  max-width: 30px;
+  aspect-ratio: 2 / 3;
+  border-radius: 3px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 232, 178, 0.55);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  flex: 0 0 auto;
+}
+.bk-spine-title {
+  position: relative;
+  z-index: 2;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  max-height: calc(var(--spine-h, 210px) - 72px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  margin: auto 0;
+}
+.bk-spine-badge {
+  position: relative;
+  z-index: 2;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.62);
+  border: 1px solid rgba(255, 222, 145, 0.45);
+  color: #ffe3a3;
+  flex: 0 0 auto;
+}
+
+/* --- #13: Live Animated Mini Theme Previews (Settings) --- */
+.theme-swatch {
+  position: relative;
+  overflow: hidden;
+  min-width: 92px;
+  padding: 0 0 8px !important;
+  flex-direction: column;
+  gap: 6px;
+}
+.theme-swatch .tx-mini-stage {
+  position: relative;
+  width: 100%;
+  height: 44px;
+  overflow: hidden;
+  contain: strict;
+  border-radius: 10px 10px 0 0;
+}
+.tx-mini-stage i {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  will-change: transform;
+}
+/* Library: warm subtle gleam */
+.tx-mini-stage.is-library { background: linear-gradient(145deg, #1b1815, #2a2216); }
+.tx-mini-stage.is-library i { width: 32px; height: 60px; top: -8px; left: 0; background: linear-gradient(90deg, transparent, rgba(212,175,55,0.28), transparent); animation: txSheen 3.2s ease-in-out infinite; }
+/* Winter: falling snow dots */
+.tx-mini-stage.is-winter { background: linear-gradient(160deg, #071222, #122841); }
+.tx-mini-stage.is-winter i { width: 4px; height: 4px; border-radius: 50%; background: #fff; opacity: 0.85; animation: txFall 2.6s linear infinite; }
+.tx-mini-stage.is-winter::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; border-radius: 50% 50% 0 0 / 100% 100% 0 0; background: #f2f6fb; }
+/* Wizarding: floating golden sparks */
+.tx-mini-stage.is-wizarding { background: linear-gradient(155deg, #1e0a14, #4b0d14); }
+.tx-mini-stage.is-wizarding i { width: 4px; height: 4px; border-radius: 50%; background: #ffd46b; animation: txRise 2.4s ease-in-out infinite; }
+/* Kyoto: diagonal rain streaks */
+.tx-mini-stage.is-kyoto { background: linear-gradient(160deg, #0b1413, #1c2e28); }
+.tx-mini-stage.is-kyoto i { width: 1.5px; height: 14px; background: rgba(164,212,196,0.7); transform: rotate(18deg); animation: txRain 1.2s linear infinite; }
+/* Sakura: drifting petals */
+.tx-mini-stage.is-sakura { background: linear-gradient(160deg, #160c1a, #33192b); }
+.tx-mini-stage.is-sakura i { width: 6px; height: 4px; border-radius: 70% 10% 70% 10%; background: #f2a9bf; animation: txPetal 2.8s ease-in-out infinite; }
+/* Herbarium: pressed linen + floating leaf */
+.tx-mini-stage.is-herbarium { background: linear-gradient(160deg, #efeade, #ddd6c2); }
+.tx-mini-stage.is-herbarium i { width: 7px; height: 4px; border-radius: 80% 0 80% 0; background: #5e7a52; opacity: 0.72; animation: txPetal 3.6s ease-in-out infinite; }
+/* Glass: liquid frosted prism shimmer */
+.tx-mini-stage.is-glass { background: linear-gradient(145deg, #1b2434, #324a6e); }
+.tx-mini-stage.is-glass i { width: 28px; height: 64px; top: -10px; left: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent); animation: txSheen 2.4s ease-in-out infinite; }
+
+@keyframes txFall { from { transform: translateY(-6px); opacity: 0; } 20% { opacity: 0.9; } to { transform: translateY(46px); opacity: 0.3; } }
+@keyframes txRise { from { transform: translateY(46px) scale(0.7); opacity: 0; } 40% { opacity: 1; } to { transform: translateY(-8px) scale(1.1); opacity: 0; } }
+@keyframes txRain { from { transform: translate(6px, -16px) rotate(18deg); opacity: 0; } 25% { opacity: 0.8; } to { transform: translate(-12px, 50px) rotate(18deg); opacity: 0; } }
+@keyframes txPetal { from { transform: translate(-8px, -8px) rotate(0deg); opacity: 0; } 30% { opacity: 0.9; } to { transform: translate(20px, 48px) rotate(180deg); opacity: 0.2; } }
+@keyframes txSheen { 0% { transform: translateX(-36px) rotate(22deg); opacity: 0; } 45% { opacity: 1; } 100% { transform: translateX(130px) rotate(22deg); opacity: 0; } }
+
+/* --- #15: Smart Blurred Bottom Action Sheet (Playlist) --- */
+#entry-options-modal.modal-overlay {
+  align-items: flex-end !important;
+  padding: 0 !important;
+}
+#entry-options-modal .modal-box {
+  width: 100% !important;
+  max-width: 520px !important;
+  margin: 0 auto !important;
+  border-radius: 26px 26px 0 0 !important;
+  border-bottom: 0 !important;
+  padding: 14px 18px calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+  background: var(--bg-card, #181818) !important;
+  border-top: 1px solid var(--card-border, rgba(255,255,255,0.14)) !important;
+  transform: translateY(28px);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#entry-options-modal.open .modal-box {
+  transform: translateY(0);
+}
+.tx-sheet-grab {
+  width: 38px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.42);
+  margin: 0 auto 12px;
+}
+.tx-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.16);
+}
+.tx-sheet-thumb {
+  width: 40px;
+  height: 58px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--bg-card-2);
+  flex: 0 0 40px;
+}
+.tx-sheet-meta { flex: 1; min-width: 0; }
+.tx-sheet-meta b { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-sheet-meta span { font-size: 12px; color: var(--text-muted); }
+.tx-sheet-rate {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.tx-sheet-rate button {
+  flex: 1;
+  min-width: 30px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--card-border, rgba(128,128,128,0.2));
+  background: var(--bg-card-2);
+  color: var(--text-primary);
+  font: 700 13px Inter, sans-serif;
+  cursor: pointer;
+}
+.tx-sheet-rate button.active {
+  background: var(--accent);
+  color: var(--accent-ink, #0b0d10);
+  border-color: transparent;
+}
+
+/* --- #18: Live Search Instant-Peek Poster Cards --- */
+.home-search-result.is-peek {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px !important;
+}
+.hsr-thumb {
+  width: 34px;
+  height: 50px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex: 0 0 34px;
+  background: var(--bg-card-2);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+}
+.hsr-body { flex: 1; min-width: 0; }
+.hsr-body .home-search-result-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hsr-rate {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--accent-dim, rgba(201,168,76,0.16));
+  color: var(--accent);
+}

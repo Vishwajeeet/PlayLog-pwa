@@ -390,7 +390,7 @@ function renderTimerHero() {
     if (suggestion) {
       hero.innerHTML =
         '<div class="timer-hero-idle-copy"><b>Ready to play?</b><span>Pick up ' + AppUtils.esc(suggestion.title) + ' — sessions auto-archive when completed.</span></div>' +
-        '<button type="button" class="btn btn-primary" style="width:auto;min-height:42px;padding:0 16px;font-size:13px" id="hero-quick-start">▶ Start</button>';
+        '<button type="button" class="btn btn-primary timer-hero-start-btn" id="hero-quick-start">▶ Start</button>';
       hero.querySelector('#hero-quick-start').onclick = function () {
         timerState.selectedId = suggestion.id;
         timerStartFlow(suggestion).catch(timerOperationError);

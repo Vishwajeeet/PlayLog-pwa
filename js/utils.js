@@ -17,14 +17,36 @@ if ('serviceWorker' in navigator) {
 }
 
 window.AppTheme = {
+  _pickInk: function (hex) {
+    var n = parseInt(hex.slice(1), 16);
+    var lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    return lum > 0.56 ? '#0b0d10' : '#ffffff';
+  },
   apply: function () {
     var r = document.documentElement, t = localStorage.getItem('pl-theme') || 'dark', a = localStorage.getItem('pl-accent');
     if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
     r.dataset.theme = t;
+    var vizKeys = ['--viz-media-accent', '--viz-games-accent', '--viz-books-accent', '--viz-media-secondary', '--viz-games-secondary', '--viz-books-secondary'];
     if (a && /^#[0-9a-f]{6}$/i.test(a)) {
+      var ink = AppTheme._pickInk(a);
+      var sec = 'color-mix(in srgb,' + a + ' 72%,#000)';
+      r.dataset.customAccent = '1';
       r.style.setProperty('--accent', a);
       r.style.setProperty('--accent-dim', 'color-mix(in srgb,' + a + ' 15%,transparent)');
-    } else { r.style.removeProperty('--accent'); r.style.removeProperty('--accent-dim'); }
+      r.style.setProperty('--accent-ink', ink);
+      r.style.setProperty('--viz-media-accent', a);
+      r.style.setProperty('--viz-games-accent', a);
+      r.style.setProperty('--viz-books-accent', a);
+      r.style.setProperty('--viz-media-secondary', sec);
+      r.style.setProperty('--viz-games-secondary', sec);
+      r.style.setProperty('--viz-books-secondary', sec);
+    } else {
+      delete r.dataset.customAccent;
+      r.style.removeProperty('--accent');
+      r.style.removeProperty('--accent-dim');
+      r.style.removeProperty('--accent-ink');
+      vizKeys.forEach(function (k) { r.style.removeProperty(k); });
+    }
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.content = t === 'light' ? '#f4f2ec' : '#0d0d0d';
   }

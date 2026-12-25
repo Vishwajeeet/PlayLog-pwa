@@ -103,6 +103,9 @@ AppAuth.requireAuth(function (user) {
         updateEntryCount();
 
         plRefresh();
+        if (window.PlaylogTrialUX) {
+          PlaylogTrialUX.consumePlaylistTransition(document.getElementById('playlist-title'), new URLSearchParams(location.search).get('id'));
+        }
 
         if (!filterListenersBound) {
           setupFilterListeners();
@@ -331,7 +334,7 @@ AppAuth.requireAuth(function (user) {
       holdTimer = setTimeout(function () {
         longPressed = true;
         openEntryOptions(entry);
-      }, 450);
+      }, 420);
     });
     card.addEventListener('pointermove', function (e) {
       if (Math.hypot(e.clientX - holdX, e.clientY - holdY) > 10) clearTimeout(holdTimer);
@@ -346,6 +349,9 @@ AppAuth.requireAuth(function (user) {
         e.stopPropagation();
         longPressed = false;
         return;
+      }
+      if (window.PlaylogTrialUX) {
+        PlaylogTrialUX.prepEntryTransition(card.querySelector('.poster-img'), entry.id);
       }
       window.location.href = '/entry.html?id=' + entry.id;
     });
@@ -553,9 +559,53 @@ AppAuth.requireAuth(function (user) {
     });
     document.getElementById('btn-delete-entry').style.display = '';
 
-    document.getElementById(
-      'entry-options-modal'
-    ).classList.add('open');
+    var optModal = document.getElementById('entry-options-modal');
+    var optBox = optModal.querySelector('.modal-box');
+    var oldSheet = optBox.querySelector('.tx-sheet-chrome');
+    if (oldSheet) oldSheet.remove();
+    var sheetChrome = document.createElement('div');
+    sheetChrome.className = 'tx-sheet-chrome';
+    var thumbUrl = AppUtils.getPosterUrl(entry.poster, 154);
+    var isGame = entry.type === 'game';
+    var sheetMeta = isGame
+      ? [entry.completionStatus || 'Game', Number(entry.playtime) ? entry.playtime + 'h' : '', entry.yearWatched || entry.releaseYear].filter(Boolean).join(' · ')
+      : [entry.type === 'series' ? 'Series' : 'Movie', entry.yearWatched || entry.releaseYear, entry.rating ? AppUtils.ratingToEmoji(entry.rating) : ''].filter(Boolean).join(' · ');
+    var curRate = isGame ? Number(entry.gameRating) || 0 : Number(entry.rating) || 0;
+    var showRate = !isMediaWishlist && (!isGame || entry.completionStatus !== 'playing');
+    var rateHtml = '';
+    if (showRate) {
+      var maxR = isGame ? 10 : 5;
+      rateHtml = '<div class="tx-sheet-rate" role="group" aria-label="Quick rate">';
+      for (var ri = 1; ri <= maxR; ri++) {
+        rateHtml += '<button type="button" data-qrate="' + ri + '"' + (ri === curRate ? ' class="active"' : '') + '>' + (isGame ? ri : AppUtils.ratingToEmoji(ri)) + '</button>';
+      }
+      rateHtml += '</div>';
+    }
+    sheetChrome.innerHTML =
+      '<div class="tx-sheet-grab" aria-hidden="true"></div>' +
+      '<div class="tx-sheet-head">' +
+        (thumbUrl ? '<img class="tx-sheet-thumb" src="' + thumbUrl + '" alt="">' : '<div class="tx-sheet-thumb"></div>') +
+        '<div class="tx-sheet-meta"><b>' + AppUtils.esc(entry.title) + '</b><span>' + AppUtils.esc(sheetMeta) + '</span></div>' +
+      '</div>' +
+      rateHtml;
+    optBox.insertBefore(sheetChrome, optBox.firstChild);
+    if (showRate) {
+      sheetChrome.querySelector('.tx-sheet-rate').addEventListener('click', function (ev) {
+        var rb = ev.target.closest('button[data-qrate]');
+        if (!rb) return;
+        var val = Number(rb.dataset.qrate);
+        if (AppUtils.hapticRating) AppUtils.hapticRating();
+        var patch = isGame ? { gameRating: val } : { rating: val };
+        AppDB.updateEntry(uid, entry.id, patch).then(function () {
+          if (isGame) entry.gameRating = val; else entry.rating = val;
+          sheetChrome.querySelectorAll('button[data-qrate]').forEach(function (x) { x.classList.toggle('active', Number(x.dataset.qrate) === val); });
+          updateRatingBadge(entry.id, val, entry.type);
+          AppUtils.showToast('Rated ' + (isGame ? val + '/10' : AppUtils.ratingToEmoji(val)) + ' ✓');
+        }).catch(function () { AppUtils.showToast('Failed to save rating.'); });
+      });
+    }
+
+    optModal.classList.add('open');
 
   }
 

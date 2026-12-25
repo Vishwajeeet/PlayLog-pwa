@@ -290,6 +290,9 @@ function buildEmojiRow() {
     });
     row.appendChild(btn);
   });
+  if (window.PlaylogTrialUX) {
+    PlaylogTrialUX.attachRatingDial(row, { max: 5, isEmoji: true, value: state.selectedRating, onChange: function (v) { state.selectedRating = v; checkCanAdd(); } });
+  }
 }
 
 function buildNumberRatingRow() {
@@ -310,6 +313,9 @@ function buildNumberRatingRow() {
       row.appendChild(btn);
     })(i);
   }
+  if (window.PlaylogTrialUX) {
+    PlaylogTrialUX.attachRatingDial(row, { max: 10, isEmoji: false, value: state.selectedGameRating, onChange: function (v) { state.selectedGameRating = v; checkCanAdd(); } });
+  }
 }
 
 
@@ -329,7 +335,8 @@ function applyStatusFields() {
   var status = state.selectedStatus;
   var extra = document.getElementById('game-extra-fields');
   var ratingRow = document.getElementById('number-rating-row');
-  var ratingLabel = ratingRow.previousElementSibling;
+  var ratingDial = document.querySelector('.tx-dial-wrap[data-for="number-rating-row"]');
+  var ratingLabel = (ratingDial || ratingRow).previousElementSibling;
   var reasonLabel = document.getElementById('reason-label');
   var reasonInput = document.getElementById('reason-input');
 
@@ -340,7 +347,8 @@ function applyStatusFields() {
 
   var hideRating = status === 'playing';
   ratingRow.style.display = hideRating ? 'none' : 'grid';
-  ratingLabel.style.display = hideRating ? 'none' : 'block';
+  if (ratingDial) ratingDial.style.display = hideRating ? 'none' : 'grid';
+  if (ratingLabel) ratingLabel.style.display = hideRating ? 'none' : 'block';
 
   if (status === 'playing') {
     var now = new Date();

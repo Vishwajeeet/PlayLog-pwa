@@ -152,8 +152,12 @@ AppAuth.requireAuth(function (user) {
       });
     }
 
-    // Lightbox Poster Zoom
+    // Lightbox Poster Zoom + Shared-Element Transition + Magnetic Color Wash
     var posterImg = document.querySelector('.detail-poster');
+    if (posterImg && window.PlaylogTrialUX) {
+      PlaylogTrialUX.consumeEntryTransition(posterImg, entryId);
+      PlaylogTrialUX.applyEntryWash(posterImg);
+    }
     if (posterImg && posterUrl) {
       posterImg.addEventListener('click', function () {
         var lb = document.getElementById('lightbox-modal');
@@ -399,6 +403,9 @@ AppAuth.requireAuth(function (user) {
       };
       row.appendChild(b);
     })(i);
+    if (row && window.PlaylogTrialUX) {
+      PlaylogTrialUX.attachRatingDial(row, { max: G ? 10 : 5, isEmoji: !G, value: rating, onChange: function (v) { rating = v; } });
+    }
     q('#ed-x').onclick = function () { ov.remove(); };
     ov.addEventListener('click', function (e2) { if (e2.target === ov) ov.remove(); });
     q('#ed-ok').onclick = function () {

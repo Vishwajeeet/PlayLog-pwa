@@ -4,10 +4,17 @@
   padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
 }
 .timer-page .page-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+}
+.timer-page .page-header .page-title {
+  text-align: center;
+  font-size: clamp(19px, 5.4vw, 26px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .timer-wake-btn {
   width: 40px;
@@ -36,8 +43,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 16px 18px;
+  gap: 12px;
+  padding: 16px;
+}
+.timer-hero-start-btn {
+  flex: 0 0 auto;
+  width: auto !important;
+  min-height: 42px;
+  padding: 0 18px;
+  font-size: 13.5px;
+  white-space: nowrap;
 }
 .timer-hero-idle-copy b {
   display: block;
@@ -255,7 +270,7 @@
 }
 .timer-quick-btn.is-running {
   background: var(--accent);
-  color: #0b0b0b;
+  color: var(--accent-ink, #0b0b0b);
   border-color: transparent;
 }
 .timer-quick-btn:focus-visible,

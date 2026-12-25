@@ -111,6 +111,7 @@
 
   $('brand-bar').addEventListener('click', function () { window.location.href = '/home.html'; });
   $('btn-back').addEventListener('click', function () { window.location.href = '/home.html'; });
+  if (window.PlaylogTrialUX) PlaylogTrialUX.enhanceThemePreviews();
 
   $('pref-tab').addEventListener('click', function (e) {
     var b = e.target.closest('.toggle-btn'); if (!b) return;

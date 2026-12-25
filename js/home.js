@@ -400,6 +400,9 @@ AppAuth.requireAuth(function (user) {
       var s = document.createElement('span');
       s.textContent = e.title;
       a.appendChild(s);
+      a.addEventListener('click', function () {
+        if (window.PlaylogTrialUX) PlaylogTrialUX.prepEntryTransition(a.querySelector('img'), e.id);
+      });
       row.appendChild(a);
     });
   }
@@ -421,10 +424,21 @@ AppAuth.requireAuth(function (user) {
     results.innerHTML = matches.map(function (entry) {
       var type = entry.type === 'series' ? 'Series' : 'Movie';
       var meta = [type, entry.yearWatched || entry.releaseYear, playlistNames[entry.playlistId] || 'Playlist'].filter(Boolean).join(' · ');
-      return '<a class="home-search-result" href="/entry.html?id=' + encodeURIComponent(entry.id) + '">' +
-        '<span class="home-search-result-title">' + AppUtils.esc(entry.title) + '</span>' +
-        '<span class="home-search-result-meta">' + AppUtils.esc(meta) + '</span></a>';
+      var thumbUrl = AppUtils.getPosterUrl(entry.poster, 154);
+      var rate = entry.rating ? AppUtils.ratingToEmoji(entry.rating) : '';
+      return '<a class="home-search-result is-peek" href="/entry.html?id=' + encodeURIComponent(entry.id) + '" data-eid="' + AppUtils.esc(entry.id) + '">' +
+        (thumbUrl ? '<img class="hsr-thumb" src="' + thumbUrl + '" alt="" loading="lazy">' : '<span class="hsr-thumb">🎬</span>') +
+        '<span class="hsr-body"><span class="home-search-result-title">' + AppUtils.esc(entry.title) + '</span>' +
+        '<span class="home-search-result-meta">' + AppUtils.esc(meta) + '</span></span>' +
+        (rate ? '<span class="hsr-rate">' + rate + '</span>' : '') + '</a>';
     }).join('') || '<p class="home-search-empty">No matches across your playlists.</p>';
+    if (window.PlaylogTrialUX) {
+      results.querySelectorAll('.home-search-result[data-eid]').forEach(function (link) {
+        link.addEventListener('click', function () {
+          PlaylogTrialUX.prepEntryTransition(link.querySelector('img'), link.dataset.eid);
+        });
+      });
+    }
     results.hidden = false;
   }
 
@@ -588,6 +602,9 @@ AppAuth.requireAuth(function (user) {
 
       card.dataset.pid = playlist.id;
       card.setAttribute('draggable', 'false');
+      card.addEventListener('click', function () {
+        if (window.PlaylogTrialUX) PlaylogTrialUX.prepPlaylistTransition(card, playlist.id);
+      });
       card.querySelector('.btn-playlist-menu').addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -1050,4 +1067,5 @@ AppAuth.requireAuth(function (user) {
     });
   });
 
+  if (window.PlaylogTrialUX) PlaylogTrialUX.bindPullToShuffle();
 });
