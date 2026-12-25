@@ -1457,6 +1457,8 @@ html:not([data-visual-theme="classic"]) .set-profile {
   z-index: -1;
   pointer-events: none;
   opacity: 0.85;
+  contain: strict;
+  transform: translateZ(0);
 }
 
 /* ==========================================================================

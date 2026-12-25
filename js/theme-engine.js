@@ -121,7 +121,7 @@
         seasonalCapCanvas = document.createElement('canvas');
         seasonalCapCanvas.id = 'seasonal-cap-canvas';
         seasonalCapCanvas.setAttribute('aria-hidden', 'true');
-        seasonalCapCanvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:4;';
+        seasonalCapCanvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:4;contain:strict;transform:translateZ(0);';
         document.body.appendChild(seasonalCapCanvas);
         seasonalCapCtx = seasonalCapCanvas.getContext('2d');
         window.addEventListener('resize', function () { seasonalCapPos = null; }, { passive: true });
@@ -543,7 +543,7 @@
     driftCapCanvas = document.createElement('canvas');
     driftCapCanvas.id = 'winter-cap-canvas';
     driftCapCanvas.setAttribute('aria-hidden', 'true');
-    driftCapCanvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:4;';
+    driftCapCanvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:4;contain:strict;transform:translateZ(0);';
     document.body.appendChild(driftCapCanvas);
     driftCapCtx = driftCapCanvas.getContext('2d');
     if (!driftResizeBound) {
@@ -1395,7 +1395,7 @@
     if (!particleCanvas) return;
     var isMobile = window.innerWidth < 600;
     // Render at half/sub-resolution on mobile, scaled up with CSS: saves 70% pixel fill rate
-    var scale = isMobile ? 0.6 : 0.85;
+    var scale = isMobile ? 0.6 : 0.65;
     particleCanvas.width = Math.round(window.innerWidth * scale);
     particleCanvas.height = Math.round(window.innerHeight * scale);
   }

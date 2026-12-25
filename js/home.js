@@ -1052,20 +1052,5 @@ AppAuth.requireAuth(function (user) {
     });
   });
 
-  var _so = document.getElementById('btn-signout');
-  if (_so) _so.addEventListener('click', function () {
-    document.getElementById('logout-modal').classList.add('open');
-  });
-
-  document.getElementById('btn-cancel-logout').addEventListener('click', function () {
-    document.getElementById('logout-modal').classList.remove('open');
-  });
-
-  document.getElementById('btn-confirm-logout').addEventListener('click', function () {
-    AppAuth.signOut().then(function () {
-      window.location.href = '/index.html';
-    });
-  });
-
   if (window.PlaylogTrialUX) PlaylogTrialUX.bindPullToShuffle();
 });

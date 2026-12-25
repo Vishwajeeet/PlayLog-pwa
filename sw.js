@@ -1,4 +1,4 @@
-var CACHE = 'playlog-v55';
+var CACHE = 'playlog-v56';
 
 var SHELL = [
   '/', '/manifest.json', '/assets/icons/icon-192.png', '/assets/icons/icon-512.png',
